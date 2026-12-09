@@ -170,7 +170,23 @@ def main() -> None:
         default=None,
         help="optional path to write the final CF-style forecast xr.Dataset as Zarr",
     )
+    parser.add_argument(
+        "--formulation",
+        default="auto",
+        choices=["auto", "variational", "explicit"],
+        help=(
+            "SQL force formulation: 'variational' derives buoyancy/PGF and "
+            "Laplacian diffusion via ddx grad() of physical energy functionals; "
+            "'explicit' expands them in plain SQL; 'auto' uses variational "
+            "when ddx is installed (default: auto)"
+        ),
+    )
     args = parser.parse_args()
+    variational_opt: bool | None = (
+        None
+        if args.formulation == "auto"
+        else (args.formulation == "variational")
+    )
 
     tables, verify_ds = build_initial_state(args)
     cfg = tables.config
@@ -200,7 +216,9 @@ def main() -> None:
             compiled = host.compile_step(
                 "wrf.rk3_step",
                 state_names=STATE_TABLES,
-                sql_fallback=lambda ref_host: run_sql_rk3_step(ref_host, cfg),
+                sql_fallback=lambda ref_host: run_sql_rk3_step(
+                    ref_host, cfg, variational=variational_opt
+                ),
             )
             state = report.time(
                 f"forecast ({args.steps} steps)",
@@ -247,7 +265,7 @@ def main() -> None:
         def _run_sql_steps(h=host):
             st = None
             for _ in range(args.steps):
-                st = run_sql_rk3_step(h, cfg)
+                st = run_sql_rk3_step(h, cfg, variational=variational_opt)
             return st
 
         state = report.time(

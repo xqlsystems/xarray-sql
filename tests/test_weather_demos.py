@@ -36,7 +36,11 @@ from _wx_init import (
     init_warm_bubble,
     to_cf_dataset,
 )
-from wrf_sql import run_sql_rk3_step, sql_differentiable_step_view
+from wrf_sql import (
+    run_sql_rk3_step,
+    sql_rk3_stage1_view,
+    sql_variational_vertical_force,
+)
 
 
 def test_hydrostatic_at_rest_stays_at_rest():
@@ -131,6 +135,42 @@ def test_accelerated_host_cpu_fallback_and_strict_mode():
         )
 
 
+def test_variational_ddx_matches_explicit_rk3_and_hydrostatic_energy():
+    """Variational ddx grad() forces match explicit SQL RK3 to 1e-8 and vanish at rest."""
+    pytest.importorskip("ddxdb")
+
+    # 1. Hydrostatic equilibrium is a stationary point of wrf_energy: grad(E, php) == 0.
+    rest = init_warm_bubble(nz=4, ny=4, nx=4, amplitude_k=0.0, ns=2)
+    rest_host = DataFusion()
+    rest.load_into(rest_host)
+    f_vert = rest_host.query(sql_variational_vertical_force())[
+        "f_vert"
+    ].to_numpy()
+    f_vert_3d = f_vert.reshape(
+        rest.config.nz + 1, rest.config.ny, rest.config.nx
+    )
+    assert np.max(np.abs(f_vert_3d[1:-1])) < 1e-9
+
+    # 2. Full 3D RK3 step using variational ddx grad() matches explicit SQL to 1e-8.
+    tables = init_warm_bubble(nz=4, ny=4, nx=4, ns=2, physics="dry")
+    var_host = DataFusion()
+    exp_host = DataFusion()
+    tables.load_into(var_host)
+    tables.load_into(exp_host)
+
+    var_state = run_sql_rk3_step(var_host, tables.config, variational=True)
+    exp_state = run_sql_rk3_step(exp_host, tables.config, variational=False)
+    for tbl in STATE_TABLES:
+        for var in var_state[tbl].data_vars:
+            np.testing.assert_allclose(
+                var_state[tbl][var].values,
+                exp_state[tbl][var].values,
+                rtol=1e-8,
+                atol=1e-8,
+                err_msg=f"variational vs explicit mismatch on {tbl}.{var}",
+            )
+
+
 def test_ddx_adjoint_sensitivity_matches_finite_differences():
     """ddx grad(loss, thp) matches central finite differences on DataFusion."""
     pytest.importorskip("ddxdb")
@@ -139,14 +179,14 @@ def test_ddx_adjoint_sensitivity_matches_finite_differences():
     tables = init_warm_bubble(nz=3, ny=3, nx=3, ns=2)
     host = DataFusion()
     tables.load_into(host)
-    view_sql = sql_differentiable_step_view(tables.config)
+    view_sql = sql_rk3_stage1_view(tables.config)
     host.execute(view_sql)
 
     # Observations from truth
     obs = xql.to_dataset(
         host.query(
             "SELECT k, j, i, thp AS thp_obs, w_mid AS w_obs "
-            "FROM forecast_next ORDER BY k, j, i"
+            "FROM wrf_stage1 ORDER BY k, j, i"
         ),
         dims=["k", "j", "i"],
     )
@@ -163,7 +203,7 @@ def test_ddx_adjoint_sensitivity_matches_finite_differences():
     loss_cte = (
         "loss AS ("
         "SELECT AVG(power(f.thp - o.thp_obs, 2) + 0.25 * power(f.w_mid - o.w_obs, 2)) AS l "
-        "FROM forecast_next f JOIN obs o ON f.k = o.k AND f.j = o.j AND f.i = o.i)"
+        "FROM wrf_stage1 f JOIN obs o ON f.k = o.k AND f.j = o.j AND f.i = o.i)"
     )
     ddx_grad = xql.to_dataset(
         host.query(

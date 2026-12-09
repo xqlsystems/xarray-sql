@@ -145,6 +145,7 @@ class WoofStepKernel(BoundStepKernel):
             time_step_sound=cfg.ns,
             mp_physics=mp_physics,
             moist=(mp_physics != 0),
+            terrain_opt=1 if has_terrain else 0,
             open_x=not cfg.periodic,
             open_y=not cfg.periodic,
             km_opt=1 if cfg.kh > 0.0 else 0,
@@ -154,6 +155,9 @@ class WoofStepKernel(BoundStepKernel):
         )
         state = DomainState(woof_cfg)
         state.load_base(coord, base)
+        f_cor = np.asarray(tables["base_col"]["f_cor"].values, dtype=np.float64)
+        if np.any(f_cor != 0.0):
+            state.set_map_coriolis(f=f_cor)
 
         # Upload prognostic C-grid fields once into GPU VRAM (FP32).
         state.mup[...] = cp.asarray(

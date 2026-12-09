@@ -40,7 +40,7 @@ import numpy as np
 import xarray as xr
 from _wx_bench import Report, assert_close, cli, hosts
 from _wx_init import init_from_dynamical, init_warm_bubble
-from wrf_sql import sql_differentiable_step_view
+from wrf_sql import sql_rk3_stage1_view
 
 import xarray_sql as xql
 
@@ -53,7 +53,7 @@ loss AS (
       power(f.thp - o.thp_obs, 2)
       + 0.25 * power(f.w_mid - o.w_obs, 2)
     ) AS l
-  FROM forecast_next f
+  FROM wrf_stage1 f
   JOIN obs o ON f.k = o.k AND f.j = o.j AND f.i = o.i
 )"""
 
@@ -158,7 +158,7 @@ def main() -> None:
         )
     cfg = truth.config
     grid_label = f"{cfg.nz}x{cfg.ny}x{cfg.nx}"
-    view_sql = sql_differentiable_step_view(cfg)
+    view_sql = sql_rk3_stage1_view(cfg)
 
     print(
         f"  4D-Var WRF-ARW assimilation in SQL via ddx: "
@@ -174,7 +174,7 @@ def main() -> None:
     oracle_host.execute(view_sql)
     obs_rows = oracle_host.query(
         "SELECT k, j, i, thp AS thp_obs, w_mid AS w_obs "
-        "FROM forecast_next ORDER BY k, j, i"
+        "FROM wrf_stage1 ORDER BY k, j, i"
     )
     obs_ds = xql.to_dataset(obs_rows, dims=["k", "j", "i"])
 

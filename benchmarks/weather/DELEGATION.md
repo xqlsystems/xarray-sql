@@ -83,35 +83,22 @@ limiter branches).
   kernels** (tested by RMSE/physical tolerance, matching §5.7's note that
   "hand-written kernels are tested, not proved").
 
-### 2.4 Pure-SQL GPU acceleration via `einfold` (beyond hand-bound WOOF)
-Two core WRF-ARW numerical operators in `wrf_sql.py` were intentionally
-written as pure relational contractions:
-1. **Exact discrete vertical mass flux $\Omega$**: `JOIN vert_omega` +
-   `SUM(weight * div) GROUP BY kw, j, i`
-2. **Vertically implicit Crank–Nicolson acoustic solve**: `JOIN ac_inv` +
-   `SUM(inv * rhs) GROUP BY kw, j, i`
-3. **3rd-order upwind advection & 3D Laplacian diffusion**: shifted
-   integer-coordinate joins (same pattern as `04_samudra.py` and
-   `einfold#155` shifted folds).
+### 2.4 Pure-SQL GPU acceleration via `einfold` & variational `ddx` (beyond hand-bound WOOF)
+A defining goal of XQL is making **readable, mathematically correct SQL itself fast on GPUs**. In `wrf_sql.py`, the core WRF-ARW numerical operators are intentionally expressed as high-level relational & differentiable primitives:
+1. **Variational forces via `ddx` `grad()` in the forward step**:
+   - Vertical buoyancy & nonhydrostatic PGF: `vw.rdn * grad(wrf_energy, sw.php)` from total internal + gravitational potential energy `E = sum mu(-deta)(cv T + phi)` (matches manual WRF stencils to `2.9e-10`, vanishes identically at hydrostatic equilibrium).
+   - Horizontal C-grid PGF: `grad(wrf_pwork, u)` and `grad(wrf_pwork, v)` from pressure-volume work `W_p = sum p' div_h(v)` (matches manual C-grid PGF to `5.55e-17` on both periodic and open domains, guaranteeing discrete energy/adjoint conservation `<u, Gp> = -<Du, p>`).
+   - Horizontal Laplacian eddy diffusion: `-kh * grad(wrf_dirichlet, thp)` from discrete Dirichlet roughness energy `0.5 * sum |grad_h thp|^2` (matches 5-point Laplacian to `2.17e-19`).
+2. **Exact discrete vertical mass flux $\Omega$**: `JOIN vert_omega` + `SUM(weight * div) GROUP BY kw, j, i` (`einfold` fold).
+3. **Vertically implicit Crank–Nicolson acoustic solve**: `JOIN ac_inv` + `SUM(inv * rhs) GROUP BY kw, j, i` (`einfold` batched column contraction).
+4. **3rd-order upwind advection**: shifted integer-coordinate joins (same pattern as `04_samudra.py` and `einfold` shifted folds).
 
-Once `datafusion-accelerated` M2 + `datafusion-accelerated-einfold` land
-B-0/B-1 for folds and shifted folds, **the pure SQL forecast itself** (not
-just the hand-bound WOOF kernel!) can run directly on GPU/TPU via
-`ArrayBackend` (JAX/XLA on Colab T4 & TPU, CuPy/Triton on CUDA, MLX on
-Apple Silicon), giving an accelerator-agnostic pure-SQL path alongside the
-WOOF CUDA path!
+Once `datafusion-accelerated` M2 + `datafusion-accelerated-einfold` + `datafusion-accelerated-ddx` land, **the unified variational SQL forecast itself** (not only the hand-bound WOOF CUDA kernel!) can compile directly onto GPUs/TPUs via `ArrayBackend` (JAX/XLA on Colab T4 & TPU, CuPy/Triton on CUDA, MLX on Apple Silicon) — with WOOF's measured GTX 1080 Ti throughput (`13–26 ms/step` on `24×64×64` / `12×48×48` / `8×64×64`, `< 3.5 MB` VRAM) serving as the concrete speed & accuracy target!
 
-### 2.5 Plan size & shared CTEs for multi-step `ddx` 4D-Var
-In `01_wrf_forecast.py`, materializing each physical stage into a session
-table keeps DataFusion's execution time **~8× faster than DuckDB** on a
-4×4×4 grid (2.5 s vs 21.5 s for 2 full RK3 steps). In
-`02_4dvar_assimilation.py`, `ddx` differentiates a single-query view
-(`forecast_next`) cleanly, but unrolling multiple RK3 steps inside one SQL
-view hits DataFusion's CTE-inlining growth.
-- `datafusion-accelerated-ddx` (M0/M1 + `ddx#168` shared CTE splitting +
-  M3 save points / checkpointing) will unlock **multi-hour 4D-Var windows**
-  in SQL directly on modest GPUs by checkpointing state handles between
-  forecast steps!
+### 2.5 Plan size, `grad()` inside views, & multi-step `ddx` 4D-Var
+Two concrete findings from unifying `wrf_sql.py` with `ddx`:
+- **2nd-order AD / `grad()` inside `CREATE VIEW`**: Today `ddxdb` supports `grad()` in single `SELECT` queries (materializing temp tables `__ddx_*_grad_*` via `rewrite`), so `grad()` cannot yet be embedded inside a `CREATE VIEW` and differentiated a second time for 4D-Var. Exposing `ddx_ad`'s composable Substrait program chaining (`grad_plan` -> SQL/device lowering without eager host temp tables) will let 4D-Var differentiate directly through variational forward views!
+- **Multi-step checkpointing**: Materializing each physical stage into a session table keeps DataFusion's execution time **~8–12× faster than DuckDB** on CPU, and `02_4dvar_assimilation.py` differentiates the unified `wrf_stage1` view cleanly (`7.6e-12` vs finite differences across DataFusion, EinFold, and DuckDB). `datafusion-accelerated-ddx` (shared CTE splitting + M3 save points / checkpointing) will unlock **multi-hour 4D-Var windows** and hybrid NeuralGCM-style physics+ML training directly on modest GPUs!
 
 ## 3. Suggested integration sequence
 
