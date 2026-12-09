@@ -42,9 +42,10 @@ from __future__ import annotations
 import pathlib
 
 import numpy as np
-from _bench import Report, assert_close, cli, hosts
-from _hosts import AcceleratedHost
-from _init import (
+from _woof_kernel import woof_kernel_factory
+from _wx_bench import Report, assert_close, cli, hosts
+from _wx_hosts import AcceleratedHost
+from _wx_init import (
     STATE_TABLES,
     WrfTables,
     init_baroclinic_jet,
@@ -52,7 +53,6 @@ from _init import (
     init_warm_bubble,
     to_cf_dataset,
 )
-from _woof_kernel import woof_kernel_factory
 from wrf_sql import run_sql_rk3_step
 
 
@@ -132,18 +132,38 @@ def main() -> None:
         choices=["dry", "kessler"],
         help="physics suite: dry dynamics or Kessler warm-rain microphysics",
     )
-    parser.add_argument("--nz", type=int, default=6, help="vertical mass levels")
+    parser.add_argument(
+        "--nz", type=int, default=6, help="vertical mass levels"
+    )
     parser.add_argument("--ny", type=int, default=6, help="south-north cells")
     parser.add_argument("--nx", type=int, default=6, help="west-east cells")
-    parser.add_argument("--dx", type=float, default=None, help="west-east spacing [m]")
-    parser.add_argument("--dy", type=float, default=None, help="south-north spacing [m]")
-    parser.add_argument("--dt", type=float, default=None, help="RK3 big timestep [s]")
-    parser.add_argument("--ns", type=int, default=4, help="acoustic substeps per stage 3")
-    parser.add_argument("--steps", type=int, default=2, help="RK3 forecast steps")
-    parser.add_argument("--lat", type=float, default=35.3, help="center lat for hrrr/gfs")
-    parser.add_argument("--lon", type=float, default=-97.5, help="center lon for hrrr/gfs")
-    parser.add_argument("--init-time", default=None, help="ISO timestamp for hrrr/gfs")
-    parser.add_argument("--lead-hours", type=int, default=1, help="verification lead [h]")
+    parser.add_argument(
+        "--dx", type=float, default=None, help="west-east spacing [m]"
+    )
+    parser.add_argument(
+        "--dy", type=float, default=None, help="south-north spacing [m]"
+    )
+    parser.add_argument(
+        "--dt", type=float, default=None, help="RK3 big timestep [s]"
+    )
+    parser.add_argument(
+        "--ns", type=int, default=4, help="acoustic substeps per stage 3"
+    )
+    parser.add_argument(
+        "--steps", type=int, default=2, help="RK3 forecast steps"
+    )
+    parser.add_argument(
+        "--lat", type=float, default=35.3, help="center lat for hrrr/gfs"
+    )
+    parser.add_argument(
+        "--lon", type=float, default=-97.5, help="center lon for hrrr/gfs"
+    )
+    parser.add_argument(
+        "--init-time", default=None, help="ISO timestamp for hrrr/gfs"
+    )
+    parser.add_argument(
+        "--lead-hours", type=int, default=1, help="verification lead [h]"
+    )
     parser.add_argument(
         "--out-zarr",
         default=None,
@@ -198,7 +218,10 @@ def main() -> None:
                     assert np.isfinite(da.values).all(), (
                         f"non-finite {tbl_name}.{var} on {host.summary()}"
                     )
-            if entry.implementation.startswith("fallback") and reference_sql_state is not None:
+            if (
+                entry.implementation.startswith("fallback")
+                and reference_sql_state is not None
+            ):
                 err = max(
                     assert_close(
                         f"{t}.{v}",
@@ -263,7 +286,8 @@ def main() -> None:
             rmse = float(
                 np.sqrt(
                     np.mean(
-                        (cf_ds["theta_pert"].values - verify_ds["thp"].values) ** 2
+                        (cf_ds["theta_pert"].values - verify_ds["thp"].values)
+                        ** 2
                     )
                 )
             )

@@ -22,7 +22,7 @@ same SQL across several *hosts* (engines that execute the plan):
     whether it ran on a bound GPU kernel or fell back to DataFusion, transfer
     bytes, and device memory usage.
   - **R13 (Core delegates to hardware)**: hardware kernels plug in through
-    ``register_kernel(label, ...)`` and ``_backends.py`` (``woof`` on NVIDIA
+    ``register_kernel(label, ...)`` and ``_wx_backends.py`` (``woof`` on NVIDIA
     GPUs such as Google Colab T4s, or ``cpu`` fallback).
 
 See ``DELEGATION.md`` for the 1-to-1 mapping onto DataFusion Accelerated's
@@ -35,12 +35,11 @@ import json
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
 
 import numpy as np
 import pyarrow as pa
 import xarray as xr
-from _backends import AcceleratorBackend, make_backend
+from _wx_backends import AcceleratorBackend, make_backend
 
 import xarray_sql as xql
 
@@ -262,7 +261,9 @@ class CompiledStep:
         self.kernel = kernel
         self._prepared = False
 
-    def run(self, n_steps: int = 1, *, check: bool = False) -> dict[str, xr.Dataset]:
+    def run(
+        self, n_steps: int = 1, *, check: bool = False
+    ) -> dict[str, xr.Dataset]:
         """Advance resident state by ``n_steps``; return final state Datasets."""
         entry = self.host.metrics.schedule[self.label]
         if self.kernel is None:
@@ -317,7 +318,9 @@ class CompiledStep:
             rmse = float(np.sqrt(np.mean((got_thp - ref_thp) ** 2)))
             max_abs = float(np.max(np.abs(got_thp - ref_thp)))
             entry.checked = True
-            entry.check_summary = f"thp RMSE={rmse:.3e} K, max|diff|={max_abs:.3e} K"
+            entry.check_summary = (
+                f"thp RMSE={rmse:.3e} K, max|diff|={max_abs:.3e} K"
+            )
 
         return state
 
@@ -339,7 +342,9 @@ class AcceleratedHost(Host):
         self.differentiates = self.reference.differentiates
         self.refusals = self.reference.refusals
         self.handles: dict[str, TableHandle] = {}
-        self._kernel_factories: dict[str, Callable[[AcceleratorBackend], BoundStepKernel | None]] = {}
+        self._kernel_factories: dict[
+            str, Callable[[AcceleratorBackend], BoundStepKernel | None]
+        ] = {}
         self.metrics = RuntimeMetrics()
         self._sql_dirty: set[str] = set()
 
@@ -412,27 +417,35 @@ class AcceleratedHost(Host):
                 declines=1,
                 decline_reason=reason,
             )
-            return CompiledStep(self, label, state_names, sql_fallback, kernel=None)
+            return CompiledStep(
+                self, label, state_names, sql_fallback, kernel=None
+            )
 
         self.metrics.schedule[label] = ScheduleEntry(
             label=label,
             implementation=f"kernel({info.backend}/{info.device_kind})",
             chosen_by="binding",
         )
-        return CompiledStep(self, label, state_names, sql_fallback, kernel=kernel)
+        return CompiledStep(
+            self, label, state_names, sql_fallback, kernel=kernel
+        )
 
     def explain(self) -> str:
         """Render the runtime's visible schedule, residency, and transfers."""
         info = self.backend.info
         lines = [
             f"AcceleratedHost schedule ({info.device_name}):",
-            f"  resident handles : {len(self.handles)} tables "
-            f"({self.metrics.peak_device_bytes / 1e6:.2f} MB peak device VRAM)",
+            (
+                f"  resident handles : {len(self.handles)} tables "
+                f"({self.metrics.peak_device_bytes / 1e6:.2f} MB peak device VRAM)"
+            ),
             f"  host -> device   : {self.metrics.bytes_host_to_device / 1e6:.2f} MB",
             f"  device -> host   : {self.metrics.bytes_device_to_host / 1e6:.2f} MB",
         ]
         if info.memory_limit_bytes:
-            pct = 100.0 * self.metrics.peak_device_bytes / info.memory_limit_bytes
+            pct = (
+                100.0 * self.metrics.peak_device_bytes / info.memory_limit_bytes
+            )
             lines.append(
                 f"  device VRAM      : {info.memory_limit_bytes / 1e9:.2f} GB "
                 f"({pct:.2f}% used)"

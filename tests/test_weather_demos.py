@@ -27,16 +27,16 @@ WEATHER_DIR = pathlib.Path(__file__).parent.parent / "benchmarks" / "weather"
 if str(WEATHER_DIR) not in sys.path:
     sys.path.insert(0, str(WEATHER_DIR))
 
-from _hosts import AcceleratedHost, DataFusion, DuckDB  # noqa: E402
-from _init import (  # noqa: E402
+from _woof_kernel import woof_kernel_factory
+from _wx_hosts import AcceleratedHost, DataFusion, DuckDB
+from _wx_init import (
     STATE_TABLES,
     init_baroclinic_jet,
     init_from_dynamical,
     init_warm_bubble,
     to_cf_dataset,
 )
-from _woof_kernel import woof_kernel_factory  # noqa: E402
-from wrf_sql import run_sql_rk3_step, sql_differentiable_step_view  # noqa: E402
+from wrf_sql import run_sql_rk3_step, sql_differentiable_step_view
 
 
 def test_hydrostatic_at_rest_stays_at_rest():
@@ -82,7 +82,7 @@ def test_wrf_rk3_cross_engine_agreement(physics):
             )
 
     cf = to_cf_dataset(df_state, tables, forecast_seconds=tables.config.dt)
-    assert set(("temperature", "pressure", "u", "v", "w", "psfc")).issubset(
+    assert {"temperature", "pressure", "u", "v", "w", "psfc"}.issubset(
         cf.data_vars
     )
     assert np.isfinite(cf["temperature"].values).all()
@@ -181,12 +181,16 @@ def test_ddx_adjoint_sensitivity_matches_finite_differences():
         p[idx] += eps
         host.load("state_mass", bg.assign(thp=(bg["thp"].dims, p)))
         host.execute(view_sql)
-        lp = float(host.query(f"WITH {loss_cte} SELECT l FROM loss")["l"][0].as_py())
+        lp = float(
+            host.query(f"WITH {loss_cte} SELECT l FROM loss")["l"][0].as_py()
+        )
         m = thp0.copy()
         m[idx] -= eps
         host.load("state_mass", bg.assign(thp=(bg["thp"].dims, m)))
         host.execute(view_sql)
-        lm = float(host.query(f"WITH {loss_cte} SELECT l FROM loss")["l"][0].as_py())
+        lm = float(
+            host.query(f"WITH {loss_cte} SELECT l FROM loss")["l"][0].as_py()
+        )
         fd = (lp - lm) / (2.0 * eps)
         np.testing.assert_allclose(ddx_grad[idx], fd, rtol=1e-5, atol=1e-6)
 
@@ -226,7 +230,14 @@ def test_dynamical_org_hrrr_initialization():
     """Live cloud-native initialization from dynamical.org HRRR model levels."""
     pytest.importorskip("dynamical_catalog")
     tables, _ = init_from_dynamical(
-        "hrrr", lat=35.3, lon=-97.5, nz=4, ny=4, nx=4, lead_hours=0, physics="dry"
+        "hrrr",
+        lat=35.3,
+        lon=-97.5,
+        nz=4,
+        ny=4,
+        nx=4,
+        lead_hours=0,
+        physics="dry",
     )
     host = DataFusion()
     tables.load_into(host)

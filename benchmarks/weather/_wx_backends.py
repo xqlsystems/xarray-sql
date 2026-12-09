@@ -106,5 +106,5 @@ def make_backend(name: str = "auto") -> AcceleratorBackend:
         )
     try:
         return WoofBackend()
-    except Exception:
+    except (ImportError, OSError, RuntimeError):
         return CpuBackend()

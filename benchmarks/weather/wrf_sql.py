@@ -35,16 +35,15 @@ from __future__ import annotations
 
 import numpy as np
 import xarray as xr
-from _init import (
+from _wx_init import (
     CP,
-    CVCP,
-    G,
     GAMMA,
     LV,
     P0,
     RCP,
     RD,
     ForecastConfig,
+    G,
 )
 
 import xarray_sql as xql
@@ -73,8 +72,7 @@ def _idx(col: str, offset: int, n: int, *, periodic: bool) -> str:
             f"THEN {n - 1} ELSE {col} + {offset} END)"
         )
     return (
-        f"(CASE WHEN {col} + ({offset}) < 0 "
-        f"THEN 0 ELSE {col} + ({offset}) END)"
+        f"(CASE WHEN {col} + ({offset}) < 0 THEN 0 ELSE {col} + ({offset}) END)"
     )
 
 
@@ -262,20 +260,28 @@ def sql_tend_mass(
 
     # Advect full theta = thb + thp in flux form, minus base continuity residual
     def _scalar_tend(var: str, add_base: bool = False) -> str:
-        val = (lambda a: f"({a}.thb + {a}.thp)") if add_base else (lambda a: f"{a}.{var}")
+        val = (
+            (lambda a: f"({a}.thb + {a}.thp)")
+            if add_base
+            else (lambda a: f"{a}.{var}")
+        )
         # X-fluxes at east (i+1) and west (i) faces
-        fx_e = f"(0.5 * (c.mu + ep1.mu) * u_e.u)"
-        fx_w = f"(0.5 * (em1.mu + c.mu) * u_w.u)"
+        fx_e = "(0.5 * (c.mu + ep1.mu) * u_e.u)"
+        fx_w = "(0.5 * (em1.mu + c.mu) * u_w.u)"
         qx_e = _upwind3_expr(fx_e, val("xm1"), val("c"), val("xp1"), val("xp2"))
         qx_w = _upwind3_expr(fx_w, val("xm2"), val("xm1"), val("c"), val("xp1"))
         # Y-fluxes at north (j+1) and south (j) faces
-        fy_n = f"(0.5 * (c.mu + en1.mu) * v_n.v)"
-        fy_s = f"(0.5 * (es1.mu + c.mu) * v_s.v)"
+        fy_n = "(0.5 * (c.mu + en1.mu) * v_n.v)"
+        fy_s = "(0.5 * (es1.mu + c.mu) * v_s.v)"
         qy_n = _upwind3_expr(fy_n, val("ym1"), val("c"), val("yp1"), val("yp2"))
         qy_s = _upwind3_expr(fy_s, val("ym2"), val("ym1"), val("c"), val("yp1"))
         # Vertical eta-fluxes at top (k+1) and bottom (k) w-levels (Omega=0 at boundaries)
-        qz_hi = _upwind3_expr("om_hi.omega", val("zm1"), val("c"), val("zp1"), val("zp2"))
-        qz_lo = _upwind3_expr("om_lo.omega", val("zm2"), val("zm1"), val("c"), val("zp1"))
+        qz_hi = _upwind3_expr(
+            "om_hi.omega", val("zm1"), val("c"), val("zp1"), val("zp2")
+        )
+        qz_lo = _upwind3_expr(
+            "om_lo.omega", val("zm2"), val("zm1"), val("c"), val("zp1")
+        )
         adv = (
             f"- (({fx_e} * ({qx_e}) - {fx_w} * ({qx_w})) / {cfg.dx} "
             f"+ ({fy_n} * ({qy_n}) - {fy_s} * ({qy_s})) / {cfg.dy} "
@@ -314,7 +320,7 @@ WITH cell AS (
 )
 SELECT
   c.k, c.j, c.i,
-  {_scalar_tend('thp', add_base=True)} AS rth{moist_cols}
+  {_scalar_tend("thp", add_base=True)} AS rth{moist_cols}
 FROM cell c
 JOIN vert_mass vm ON c.k = vm.k
 JOIN cell xm2 ON c.k = xm2.k AND c.j = xm2.j AND {im2} = xm2.i
@@ -653,7 +659,9 @@ def sql_acoustic_u(
     p = cfg.periodic
     i_l = f"((u.i + {nx - 1}) % {nx})" if p else "GREATEST(u.i - 1, 0)"
     i_r = f"(u.i % {nx})" if p else f"LEAST(u.i, {nx - 1})"
-    mask = "1.0" if p else f"CASE WHEN u.i = 0 OR u.i = {nx} THEN 0.0 ELSE 1.0 END"
+    mask = (
+        "1.0" if p else f"CASE WHEN u.i = 0 OR u.i = {nx} THEN 0.0 ELSE 1.0 END"
+    )
     return f"""
 SELECT
   u.k, u.j, u.i,
@@ -687,7 +695,9 @@ def sql_acoustic_v(
     p = cfg.periodic
     j_s = f"((v.j + {ny - 1}) % {ny})" if p else "GREATEST(v.j - 1, 0)"
     j_n = f"(v.j % {ny})" if p else f"LEAST(v.j, {ny - 1})"
-    mask = "1.0" if p else f"CASE WHEN v.j = 0 OR v.j = {ny} THEN 0.0 ELSE 1.0 END"
+    mask = (
+        "1.0" if p else f"CASE WHEN v.j = 0 OR v.j = {ny} THEN 0.0 ELSE 1.0 END"
+    )
     return f"""
 SELECT
   v.k, v.j, v.i,
@@ -1052,9 +1062,7 @@ def run_sql_rk3_step(host, cfg: ForecastConfig) -> dict[str, xr.Dataset]:
         host.load("ac_mass", _zero_like_ds(mass_t, {"thp": "thp_p"}))
         host.load("ac_u", _zero_like_ds(u_t, {"u": "u_p"}))
         host.load("ac_v", _zero_like_ds(v_t, {"v": "v_p"}))
-        host.load(
-            "ac_w", _zero_like_ds(w_t, {"w": "w_p", "php": "php_p"})
-        )
+        host.load("ac_w", _zero_like_ds(w_t, {"w": "w_p", "php": "php_p"}))
 
         # 4. Run n_sub acoustic substeps
         for _ in range(n_sub):
@@ -1130,8 +1138,16 @@ def run_sql_rk3_step(host, cfg: ForecastConfig) -> dict[str, xr.Dataset]:
             ["k", "j", "i"],
         )
         # Keep periodic face nx == face 0 identically
-        u_wrap = f"CASE WHEN t.i = {cfg.nx} THEN 0 ELSE t.i END" if cfg.periodic else "t.i"
-        v_wrap = f"CASE WHEN t.j = {cfg.ny} THEN 0 ELSE t.j END" if cfg.periodic else "t.j"
+        u_wrap = (
+            f"CASE WHEN t.i = {cfg.nx} THEN 0 ELSE t.i END"
+            if cfg.periodic
+            else "t.i"
+        )
+        v_wrap = (
+            f"CASE WHEN t.j = {cfg.ny} THEN 0 ELSE t.j END"
+            if cfg.periodic
+            else "t.j"
+        )
         new_u = _table_to_ds(
             host.query(
                 f"SELECT t.k, t.j, t.i, "
@@ -1196,7 +1212,9 @@ def run_sql_rk3_step(host, cfg: ForecastConfig) -> dict[str, xr.Dataset]:
 # ---------------------------------------------------------------------------
 
 
-def sql_differentiable_step_view(cfg: ForecastConfig, dt_step: float | None = None) -> str:
+def sql_differentiable_step_view(
+    cfg: ForecastConfig, dt_step: float | None = None
+) -> str:
     """Create a single-query differentiable WRF-ARW forecast step view
     ``forecast_next`` for ``ddx`` automatic differentiation
     (``grad(loss, state_mass.thp)``).

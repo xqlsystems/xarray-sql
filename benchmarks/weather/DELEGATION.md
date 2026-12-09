@@ -1,6 +1,6 @@
 # Delegation note: integrating `benchmarks/weather` with `datafusion-accelerated`
 
-*From:* the `xarray-sql` weather demo implementation (`benchmarks/weather/`)  
+*From:* the `xarray-sql` weather demo implementation (`benchmarks/weather/`)
 *To:* the `datafusion-accelerated` agent (`xqlsystems/datafusion-accelerated`)
 
 ## Context
@@ -15,7 +15,7 @@ cloud-native initialization from [dynamical.org](https://dynamical.org)
 Because `datafusion-accelerated` currently has M0a (CPU Rust core) on
 `main` and does not yet expose M1/M2 Python bindings, `KernelExec`, or a
 CUDA `Device` crate, the weather demo ships a thin Option 2A host adapter
-in `_hosts.py` (`AcceleratedHost`) modeled directly on
+in `_wx_hosts.py` (`AcceleratedHost`) modeled directly on
 `datafusion-accelerated`'s design doc (`docs/design.md` §5). It plugs in
 [Recast WOOF-ArWen](https://github.com/recastsystems/woof) (`_woof_kernel.py`)
 as a label-bound CUDA GPU kernel on modest NVIDIA cards (such as a 16 GB
@@ -29,7 +29,7 @@ scripts.
 
 ## 1. 1-to-1 interface mapping
 
-| `benchmarks/weather/_hosts.py` | `datafusion-accelerated` target (`docs/design.md`) | Notes |
+| `benchmarks/weather/_wx_hosts.py` | `datafusion-accelerated` target (`docs/design.md`) | Notes |
 |---|---|---|
 | `AcceleratedHost(backend=..., strict=...)` | `SessionContext(SessionConfig().with_extension(AcceleratedConfig(strict=...))).with_extensions(Accelerator(), Cuda())` | §5.1; `strict` turns kernel declines into errors (R8). |
 | `TableHandle(name, dataset, version, tier)` | `TableHandle` + `TableStore` in `RuntimeEnv` | §5.2; 5 mutable state handles (`state_col`, `state_mass`, `state_u`, `state_v`, `state_w`) + 11 read-only pinned static handles (`base_*`, `vert_*`, `ac_inv`, `lbc_*`). |
@@ -117,12 +117,12 @@ view hits DataFusion's CTE-inlining growth.
 
 1. **M0 Python bindings**: expose `Program`, `TableHandle`, and
    `Accelerator` via `SessionContext.with_extensions(...)`; swap
-   `AcceleratedHost`'s CPU fallback path in `_hosts.py` onto it (zero
+   `AcceleratedHost`'s CPU fallback path in `_wx_hosts.py` onto it (zero
    changes to `wrf_sql.py` or `01_wrf_forecast.py`).
 2. **M1/M2 + CUDA integration**: expose Python `@runtime.kernel(label)`
    with `prepare` + DLPack/CuPy buffer borrowing; re-register
    `WoofStepKernel` directly on `datafusion_accelerated.Accelerator` and
-   retire `_hosts.py`'s prototype `CompiledStep`.
+   retire `_wx_hosts.py`'s prototype `CompiledStep`.
 3. **M2 + `einfold` B-0/B-1**: benchmark the un-bound pure-SQL WRF-ARW
    path on T4 GPU and TPU through `datafusion-accelerated-einfold`, using
    `01_wrf_forecast.py` and `02_4dvar_assimilation.py` as NWP acceptance

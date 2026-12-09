@@ -18,9 +18,9 @@ from collections.abc import Mapping
 
 import numpy as np
 import xarray as xr
-from _backends import AcceleratorBackend
-from _hosts import BoundStepKernel
-from _init import ForecastConfig
+from _wx_backends import AcceleratorBackend
+from _wx_hosts import BoundStepKernel
+from _wx_init import ForecastConfig
 
 
 class WoofStepKernel(BoundStepKernel):
@@ -43,13 +43,22 @@ class WoofStepKernel(BoundStepKernel):
         cfg = self.config
 
         # Keep table coordinates so read_state() rebuilds identical Datasets.
-        for name in ("state_col", "state_mass", "state_u", "state_v", "state_w"):
+        for name in (
+            "state_col",
+            "state_mass",
+            "state_u",
+            "state_v",
+            "state_w",
+        ):
             self._coords[name] = {
-                str(k): np.asarray(v.values) for k, v in tables[name].coords.items()
+                str(k): np.asarray(v.values)
+                for k, v in tables[name].coords.items()
             }
 
         eta_w = np.asarray(tables["vert_w"]["eta_w"].values, dtype=np.float64)
-        eta_m = np.asarray(tables["vert_mass"]["eta_m"].values, dtype=np.float64)
+        eta_m = np.asarray(
+            tables["vert_mass"]["eta_m"].values, dtype=np.float64
+        )
         dnw = np.asarray(tables["vert_mass"]["dnw"].values, dtype=np.float64)
         rdnw = np.asarray(tables["vert_mass"]["rdnw"].values, dtype=np.float64)
         dn = np.asarray(tables["vert_w"]["dn"].values[:-1], dtype=np.float64)
@@ -89,20 +98,36 @@ class WoofStepKernel(BoundStepKernel):
             base = BaseState(
                 mub=mub,
                 p_top=cfg.p_top,
-                pb=np.asarray(tables["base_mass"]["pb"].values, dtype=np.float64),
-                alb=np.asarray(tables["base_mass"]["alb"].values, dtype=np.float64),
-                thb=np.asarray(tables["base_mass"]["thb"].values, dtype=np.float64),
-                phb=np.asarray(tables["base_w"]["phb"].values, dtype=np.float64),
+                pb=np.asarray(
+                    tables["base_mass"]["pb"].values, dtype=np.float64
+                ),
+                alb=np.asarray(
+                    tables["base_mass"]["alb"].values, dtype=np.float64
+                ),
+                thb=np.asarray(
+                    tables["base_mass"]["thb"].values, dtype=np.float64
+                ),
+                phb=np.asarray(
+                    tables["base_w"]["phb"].values, dtype=np.float64
+                ),
                 terrain_z=ht,
             )
         else:
             base = BaseState(
                 mub=float(mub[0, 0]),
                 p_top=cfg.p_top,
-                pb=np.asarray(tables["base_mass"]["pb"].values[:, 0, 0], dtype=np.float64),
-                alb=np.asarray(tables["base_mass"]["alb"].values[:, 0, 0], dtype=np.float64),
-                thb=np.asarray(tables["base_mass"]["thb"].values[:, 0, 0], dtype=np.float64),
-                phb=np.asarray(tables["base_w"]["phb"].values[:, 0, 0], dtype=np.float64),
+                pb=np.asarray(
+                    tables["base_mass"]["pb"].values[:, 0, 0], dtype=np.float64
+                ),
+                alb=np.asarray(
+                    tables["base_mass"]["alb"].values[:, 0, 0], dtype=np.float64
+                ),
+                thb=np.asarray(
+                    tables["base_mass"]["thb"].values[:, 0, 0], dtype=np.float64
+                ),
+                phb=np.asarray(
+                    tables["base_w"]["phb"].values[:, 0, 0], dtype=np.float64
+                ),
                 terrain_z=None,
             )
 
@@ -131,16 +156,34 @@ class WoofStepKernel(BoundStepKernel):
         state.load_base(coord, base)
 
         # Upload prognostic C-grid fields once into GPU VRAM (FP32).
-        state.mup[...] = cp.asarray(tables["state_col"]["mup"].values, dtype=cp.float32)
-        state.thp[...] = cp.asarray(tables["state_mass"]["thp"].values, dtype=cp.float32)
-        state.u[...] = cp.asarray(tables["state_u"]["u"].values, dtype=cp.float32)
-        state.v[...] = cp.asarray(tables["state_v"]["v"].values, dtype=cp.float32)
-        state.w[...] = cp.asarray(tables["state_w"]["w"].values, dtype=cp.float32)
-        state.php[...] = cp.asarray(tables["state_w"]["php"].values, dtype=cp.float32)
+        state.mup[...] = cp.asarray(
+            tables["state_col"]["mup"].values, dtype=cp.float32
+        )
+        state.thp[...] = cp.asarray(
+            tables["state_mass"]["thp"].values, dtype=cp.float32
+        )
+        state.u[...] = cp.asarray(
+            tables["state_u"]["u"].values, dtype=cp.float32
+        )
+        state.v[...] = cp.asarray(
+            tables["state_v"]["v"].values, dtype=cp.float32
+        )
+        state.w[...] = cp.asarray(
+            tables["state_w"]["w"].values, dtype=cp.float32
+        )
+        state.php[...] = cp.asarray(
+            tables["state_w"]["php"].values, dtype=cp.float32
+        )
         if mp_physics != 0:
-            state.qv[...] = cp.asarray(tables["state_mass"]["qv"].values, dtype=cp.float32)
-            state.qc[...] = cp.asarray(tables["state_mass"]["qc"].values, dtype=cp.float32)
-            state.qr[...] = cp.asarray(tables["state_mass"]["qr"].values, dtype=cp.float32)
+            state.qv[...] = cp.asarray(
+                tables["state_mass"]["qv"].values, dtype=cp.float32
+            )
+            state.qc[...] = cp.asarray(
+                tables["state_mass"]["qc"].values, dtype=cp.float32
+            )
+            state.qr[...] = cp.asarray(
+                tables["state_mass"]["qr"].values, dtype=cp.float32
+            )
 
         self._state = state
         self._woof_cfg = woof_cfg

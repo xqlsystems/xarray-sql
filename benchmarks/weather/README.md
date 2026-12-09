@@ -18,7 +18,7 @@ Three companion projects shape the design:
   initial-condition assimilation into SQL statements over the forecast view.
 - [DataFusion Accelerated](https://github.com/xqlsystems/datafusion-accelerated)
   defines the device-agnostic execution contract (`AcceleratedHost` in
-  [`_hosts.py`](_hosts.py)): DataFusion SQL is the semantic specification
+  [`_wx_hosts.py`](_wx_hosts.py)): DataFusion SQL is the semantic specification
   and CPU fallback (R1, R6), state tables persist as versioned handles on
   the accelerator between steps (R3, R4, R5), and hardware integrations
   plug in without vendor lock-in in the core (R13). See
@@ -39,7 +39,7 @@ Three companion projects shape the design:
 | WRF-ARW / WOOF-ArWen component | In SQL ([`wrf_sql.py`](wrf_sql.py)) |
 |---|---|
 | Arakawa C-grid staggering | Five tables: `state_col (j, i)`, `state_mass (k, j, i)`, `state_u (k, j, iu)`, `state_v (k, jv, i)`, `state_w (kw, j, i)` |
-| Hydrostatic base state & EOS | Exact discrete balance in [`_init.py`](_init.py) (resting atmosphere has zero tendency); perturbation pressure via `power()` + vertical shifted join |
+| Hydrostatic base state & EOS | Exact discrete balance in [`_wx_init.py`](_wx_init.py) (resting atmosphere has zero tendency); perturbation pressure via `power()` + vertical shifted join |
 | Exact discrete continuity ($\Omega$) | Column contraction `JOIN vert_omega` + `SUM(weight * div) GROUP BY kw, j, i` (`einfold` fold; $\Omega_0 = \Omega_{nz} = 0$ identically) |
 | 3rd-order upwind flux advection | Shifted integer-coordinate joins (`i-2..i+2`) with Wicker–Skamarock (2002) finite-volume weights |
 | Horizontal PG, Coriolis & diffusion | Staggered face differences with terrain metric, 4-point C-grid averages, and 3D Laplacian joins |
@@ -104,7 +104,7 @@ python benchmarks/weather/01_wrf_forecast.py \
 
 ## Hosts
 
-[`_hosts.py`](_hosts.py) exposes four hosts that accept the exact same SQL:
+[`_wx_hosts.py`](_wx_hosts.py) exposes four hosts that accept the exact same SQL:
 
 | Host | Forward forecast | Gradients (`ddx`) | Notes |
 |---|---|---|---|

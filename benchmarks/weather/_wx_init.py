@@ -106,7 +106,9 @@ class WrfTables:
             host.load(name, ds)
 
 
-def build_vertical_metrics(eta_w: np.ndarray) -> tuple[xr.Dataset, xr.Dataset, xr.Dataset]:
+def build_vertical_metrics(
+    eta_w: np.ndarray,
+) -> tuple[xr.Dataset, xr.Dataset, xr.Dataset]:
     """Compute WRF 1D vertical eta metrics and exact discrete Omega operator.
 
     ``eta_w`` has length ``nz + 1`` decreasing monotonically from 1.0 (surface)
@@ -202,18 +204,23 @@ def build_acoustic_inverse(
             for i in range(nx):
                 mu0 = mub[j, i]
                 # Positive vertical stiffness s_k = (g^2 * gamma * pb_k / (mu0^2 * alb_k)) * |rdnw_k|
-                s = (G * G * GAMMA * pb[:, j, i] / (mu0 * mu0 * alb[:, j, i])) * (-rdnw)
+                s = (
+                    G * G * GAMMA * pb[:, j, i] / (mu0 * mu0 * alb[:, j, i])
+                ) * (-rdnw)
                 mat = np.eye(nz + 1, dtype=np.float64)
                 for kw in range(1, nz):
                     rdn_abs = -rdn[kw]
                     # Upper-level Rayleigh sponge damping folded implicitly on w.
                     z_frac = 1.0 - vert_w["eta_w"].values[kw]
                     ray = (
-                        config.rayleigh_tau * max(0.0, (z_frac - 0.75) / 0.25) ** 2
+                        config.rayleigh_tau
+                        * max(0.0, (z_frac - 0.75) / 0.25) ** 2
                         if config.rayleigh_tau > 0.0
                         else 0.0
                     )
-                    mat[kw, kw] = 1.0 + dtau * ray + coeff * rdn_abs * (s[kw] + s[kw - 1])
+                    mat[kw, kw] = (
+                        1.0 + dtau * ray + coeff * rdn_abs * (s[kw] + s[kw - 1])
+                    )
                     if kw > 1:
                         mat[kw, kw - 1] = -coeff * rdn_abs * s[kw - 1]
                     if kw < nz - 1:
@@ -264,13 +271,17 @@ def build_hydrostatic_base(
     return mub, pb, alb, phb
 
 
-def _davies_relaxation_mask(ny: int, nx: int, width: int, periodic: bool) -> np.ndarray:
+def _davies_relaxation_mask(
+    ny: int, nx: int, width: int, periodic: bool
+) -> np.ndarray:
     """Lateral boundary Davies relaxation weight in [0, 1] (0 in interior)."""
     if periodic or width <= 0:
         return np.zeros((ny, nx), dtype=np.float64)
     jj, ii = np.meshgrid(np.arange(ny), np.arange(nx), indexing="ij")
     dist = np.minimum.reduce([jj, ny - 1 - jj, ii, nx - 1 - ii])
-    relax = np.where(dist < width, ((width - dist) / float(width)) ** 2 * 0.25, 0.0)
+    relax = np.where(
+        dist < width, ((width - dist) / float(width)) ** 2 * 0.25, 0.0
+    )
     return relax.astype(np.float64)
 
 
@@ -597,13 +608,9 @@ def init_baroclinic_jet(
     u[:, :, -1] = u_mass[:, :, 0]
 
     # Meridional temperature gradient + localized zonal wave perturbation
-    thp = (
-        -6.0 * (y_norm[None, :, None] - 0.5)
-        + 1.5
-        * np.sin(2.0 * np.pi * x_norm[None, None, :])
-        * jet_y[None, :, None]
-        * np.sin(np.pi * eta_m[:, None, None])
-    )
+    thp = -6.0 * (y_norm[None, :, None] - 0.5) + 1.5 * np.sin(
+        2.0 * np.pi * x_norm[None, None, :]
+    ) * jet_y[None, :, None] * np.sin(np.pi * eta_m[:, None, None])
     qv = (
         0.010 * (eta_m[:, None, None] ** 2) * np.ones((1, ny, nx))
         if physics == "kessler"
@@ -659,7 +666,9 @@ def _interp_profile_to_eta(
             order = np.argsort(ps[valid])
             xp = np.log(ps[valid][order])
             fp = fs[valid][order]
-            out[:, j, i] = np.interp(np.log(np.maximum(p_target[:, j, i], 1.0)), xp, fp)
+            out[:, j, i] = np.interp(
+                np.log(np.maximum(p_target[:, j, i], 1.0)), xp, fp
+            )
     return out
 
 
@@ -708,9 +717,7 @@ def _init_hrrr_from_dynamical(
     if init_time is None:
         t_idx = max(0, len(times) - 1 - max(lead_hours, 6))
     else:
-        t_idx = int(
-            np.argmin(np.abs(times - np.datetime64(init_time)))
-        )
+        t_idx = int(np.argmin(np.abs(times - np.datetime64(init_time))))
     t_init = times[t_idx]
 
     # Locate nearest (y, x) cell on HRRR's 3 km Lambert Conformal Conic grid.
@@ -725,9 +732,11 @@ def _init_hrrr_from_dynamical(
     xs = slice(x0, x0 + nx)
 
     # Pull only the requested regional cutout & timestamp from cloud storage.
-    sfc_sub = ds_sfc[
-        ["pressure_surface", "geopotential_height_surface"]
-    ].isel(time=t_idx, y=ys, x=xs).load()
+    sfc_sub = (
+        ds_sfc[["pressure_surface", "geopotential_height_surface"]]
+        .isel(time=t_idx, y=ys, x=xs)
+        .load()
+    )
     ml_vars = [
         v
         for v in (
@@ -746,7 +755,9 @@ def _init_hrrr_from_dynamical(
 
     psfc = np.asarray(sfc_sub["pressure_surface"].values, dtype=np.float64)
     ht = np.nan_to_num(
-        np.asarray(sfc_sub["geopotential_height_surface"].values, dtype=np.float64),
+        np.asarray(
+            sfc_sub["geopotential_height_surface"].values, dtype=np.float64
+        ),
         nan=0.0,
     )
 
@@ -853,9 +864,7 @@ def _init_hrrr_from_dynamical(
     theta_eta = t_eta * np.power(P0 / np.maximum(p_target, 100.0), RCP)
     thb_1d = np.mean(theta_eta, axis=(1, 2))
     thb = np.broadcast_to(thb_1d[:, None, None], (nz, ny, nx)).copy()
-    mub, pb, alb, phb = build_hydrostatic_base(
-        eta_w, psfc_mean, ht, thb, p_top
-    )
+    mub, pb, alb, phb = build_hydrostatic_base(eta_w, psfc_mean, ht, thb, p_top)
     mup = (psfc - p_top) - mub
     thp = theta_eta - thb
 
@@ -879,9 +888,11 @@ def _init_hrrr_from_dynamical(
     verify_ds = None
     t_ver_idx = min(len(times) - 1, t_idx + lead_hours)
     if lead_hours > 0 and t_ver_idx > t_idx:
-        ver_ml = ds_ml[["pressure", "temperature", "wind_u", "wind_v"]].isel(
-            time=t_ver_idx, y=ys, x=xs
-        ).load()
+        ver_ml = (
+            ds_ml[["pressure", "temperature", "wind_u", "wind_v"]]
+            .isel(time=t_ver_idx, y=ys, x=xs)
+            .load()
+        )
         p_ver = np.asarray(
             ver_ml["pressure"].transpose("model_level", "y", "x").values,
             dtype=np.float64,
@@ -890,7 +901,9 @@ def _init_hrrr_from_dynamical(
             ver_ml["temperature"].transpose("model_level", "y", "x").values,
             dtype=np.float64,
         )
-        t_ver = t_ver_raw + 273.15 if np.nanmean(t_ver_raw) < 150.0 else t_ver_raw
+        t_ver = (
+            t_ver_raw + 273.15 if np.nanmean(t_ver_raw) < 150.0 else t_ver_raw
+        )
         t_ver_eta = _interp_profile_to_eta(p_ver, t_ver, p_target)
         theta_ver = t_ver_eta * np.power(P0 / np.maximum(p_target, 100.0), RCP)
         verify_ds = xr.Dataset(
@@ -979,9 +992,11 @@ def _init_gfs_from_dynamical(
     ys = slice(y0, y0 + ny)
     xs = slice(x0, x0 + nx)
 
-    sfc_sub = ds_sfc[
-        ["pressure_surface", "geopotential_height_surface"]
-    ].isel(time=t_idx, latitude=ys, longitude=xs).load()
+    sfc_sub = (
+        ds_sfc[["pressure_surface", "geopotential_height_surface"]]
+        .isel(time=t_idx, latitude=ys, longitude=xs)
+        .load()
+    )
     pl_vars = [
         v
         for v in (
@@ -1010,10 +1025,14 @@ def _init_gfs_from_dynamical(
     if flip_y:
         lat_sub = lat_sub[::-1]
 
-    psfc = _orient_2d(np.asarray(sfc_sub["pressure_surface"].values, dtype=np.float64))
+    psfc = _orient_2d(
+        np.asarray(sfc_sub["pressure_surface"].values, dtype=np.float64)
+    )
     ht = _orient_2d(
         np.nan_to_num(
-            np.asarray(sfc_sub["geopotential_height_surface"].values, dtype=np.float64),
+            np.asarray(
+                sfc_sub["geopotential_height_surface"].values, dtype=np.float64
+            ),
             nan=0.0,
         )
     )
@@ -1070,8 +1089,16 @@ def _init_gfs_from_dynamical(
         else np.zeros_like(t_pl)
     )
 
-    dlat_rad = np.deg2rad(abs(float(np.mean(np.diff(lat_sub))))) if ny > 1 else np.deg2rad(0.25)
-    dlon_rad = np.deg2rad(abs(float(np.mean(np.diff(lon_sub))))) if nx > 1 else np.deg2rad(0.25)
+    dlat_rad = (
+        np.deg2rad(abs(float(np.mean(np.diff(lat_sub)))))
+        if ny > 1
+        else np.deg2rad(0.25)
+    )
+    dlon_rad = (
+        np.deg2rad(abs(float(np.mean(np.diff(lon_sub)))))
+        if nx > 1
+        else np.deg2rad(0.25)
+    )
     lat_mean_rad = np.deg2rad(float(np.mean(lat_sub)))
     dy = EARTH_RADIUS * dlat_rad
     dx = EARTH_RADIUS * np.cos(lat_mean_rad) * dlon_rad
@@ -1105,9 +1132,7 @@ def _init_gfs_from_dynamical(
     theta_eta = t_eta * np.power(P0 / np.maximum(p_target, 100.0), RCP)
     thb_1d = np.mean(theta_eta, axis=(1, 2))
     thb = np.broadcast_to(thb_1d[:, None, None], (nz, ny, nx)).copy()
-    mub, pb, alb, phb = build_hydrostatic_base(
-        eta_w, psfc_mean, ht, thb, p_top
-    )
+    mub, pb, alb, phb = build_hydrostatic_base(eta_w, psfc_mean, ht, thb, p_top)
     mup = (psfc - p_top) - mub
     thp = theta_eta - thb
 
@@ -1203,7 +1228,9 @@ def init_from_dynamical(
             init_time=init_time,
             lead_hours=lead_hours,
         )
-    raise ValueError(f"unknown dynamical.org source {source!r}; use 'hrrr' or 'gfs'")
+    raise ValueError(
+        f"unknown dynamical.org source {source!r}; use 'hrrr' or 'gfs'"
+    )
 
 
 def to_cf_dataset(

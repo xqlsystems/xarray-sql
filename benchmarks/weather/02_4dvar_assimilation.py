@@ -38,8 +38,8 @@ from __future__ import annotations
 
 import numpy as np
 import xarray as xr
-from _bench import Report, assert_close, cli, hosts
-from _init import init_from_dynamical, init_warm_bubble
+from _wx_bench import Report, assert_close, cli, hosts
+from _wx_init import init_from_dynamical, init_warm_bubble
 from wrf_sql import sql_differentiable_step_view
 
 import xarray_sql as xql
@@ -87,13 +87,17 @@ def _central_diff_grad_thp(
     for idx in np.ndindex(thp0.shape):
         plus = thp0.copy()
         plus[idx] += eps
-        host.load("state_mass", base_mass.assign(thp=(base_mass["thp"].dims, plus)))
+        host.load(
+            "state_mass", base_mass.assign(thp=(base_mass["thp"].dims, plus))
+        )
         host.execute(view_sql)
         l_plus = float(host.query(LOSS_SQL)["l"][0].as_py())
 
         minus = thp0.copy()
         minus[idx] -= eps
-        host.load("state_mass", base_mass.assign(thp=(base_mass["thp"].dims, minus)))
+        host.load(
+            "state_mass", base_mass.assign(thp=(base_mass["thp"].dims, minus))
+        )
         host.execute(view_sql)
         l_minus = float(host.query(LOSS_SQL)["l"][0].as_py())
 
@@ -118,15 +122,29 @@ def main() -> None:
     parser.add_argument("--nz", type=int, default=4, help="vertical levels")
     parser.add_argument("--ny", type=int, default=4, help="south-north cells")
     parser.add_argument("--nx", type=int, default=4, help="west-east cells")
-    parser.add_argument("--steps", type=int, default=3, help="4D-Var assimilation steps")
-    parser.add_argument("--lr", type=float, default=10.0, help="4D-Var gradient step size")
-    parser.add_argument("--lat", type=float, default=35.3, help="center lat for hrrr/gfs")
-    parser.add_argument("--lon", type=float, default=-97.5, help="center lon for hrrr/gfs")
+    parser.add_argument(
+        "--steps", type=int, default=3, help="4D-Var assimilation steps"
+    )
+    parser.add_argument(
+        "--lr", type=float, default=10.0, help="4D-Var gradient step size"
+    )
+    parser.add_argument(
+        "--lat", type=float, default=35.3, help="center lat for hrrr/gfs"
+    )
+    parser.add_argument(
+        "--lon", type=float, default=-97.5, help="center lon for hrrr/gfs"
+    )
     args = parser.parse_args()
 
     if args.init == "bubble":
         truth = init_warm_bubble(
-            nz=args.nz, ny=args.ny, nx=args.nx, dx=1000.0, dy=1000.0, dt=4.0, ns=4
+            nz=args.nz,
+            ny=args.ny,
+            nx=args.nx,
+            dx=1000.0,
+            dy=1000.0,
+            dt=4.0,
+            ns=4,
         )
     else:
         truth, _ = init_from_dynamical(
@@ -181,17 +199,25 @@ def main() -> None:
         host.load("state_mass", bg_mass)
         host.execute(view_sql)
 
-        loss0 = report.time("forward loss", host, grid_label, host.query, LOSS_SQL)
+        loss0 = report.time(
+            "forward loss", host, grid_label, host.query, LOSS_SQL
+        )
         l0_val = float(loss0["l"][0].as_py())
         report.note("loss", round(l0_val, 6))
         report.check(0.0)
 
         if not host.differentiates:
-            report.skip("adjoint grad(loss, thp)", host, grid_label, "no ddx backend")
+            report.skip(
+                "adjoint grad(loss, thp)", host, grid_label, "no ddx backend"
+            )
             continue
 
         grad_rows = report.attempt(
-            "adjoint grad(loss, thp)", host, grid_label, host.query, GRAD_THP_SQL
+            "adjoint grad(loss, thp)",
+            host,
+            grid_label,
+            host.query,
+            GRAD_THP_SQL,
         )
         if grad_rows is None:
             continue
