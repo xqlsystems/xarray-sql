@@ -134,8 +134,8 @@ ddxdb 0.4.12, CuPy 14.2.0, and Recast WOOF 1.2.2:
     `5.55e-17` on both periodic and open regional boundaries.
   - Horizontal Laplacian diffusion from Dirichlet energy (`-kh * grad(wrf_dirichlet, thp)`):
     `2.17e-19`.
-  - Full 3D RK3 step with `--formulation variational` matches `--formulation explicit`
-    to `< 1e-8` across all five C-grid tables.
+  - The forward WRF-ARW forecast in `wrf_sql.py` assumes `xarray-sql[ml]` (`ddx`)
+    directly with no hand-expanded fallback path.
 - **Exact hydrostatic invariance & cross-engine agreement**: an unperturbed
   resting atmosphere stays at rest to `< 1e-11`, and DataFusion, EinFold, and
   DuckDB agree to `0.0e+00` relative error on both dry dynamics and Kessler

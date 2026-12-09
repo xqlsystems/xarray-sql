@@ -38,9 +38,14 @@ from _wx_init import (
 )
 from wrf_sql import (
     run_sql_rk3_step,
+    sql_diagnose_eos,
     sql_rk3_stage1_view,
+    sql_variational_diff_thp,
+    sql_variational_pgf_u,
     sql_variational_vertical_force,
 )
+
+pytest.importorskip("ddxdb")
 
 
 def test_hydrostatic_at_rest_stays_at_rest():
@@ -135,9 +140,9 @@ def test_accelerated_host_cpu_fallback_and_strict_mode():
         )
 
 
-def test_variational_ddx_matches_explicit_rk3_and_hydrostatic_energy():
-    """Variational ddx grad() forces match explicit SQL RK3 to 1e-8 and vanish at rest."""
-    pytest.importorskip("ddxdb")
+def test_variational_energy_gradients_match_analytic_stencils():
+    """ddx grad() of physical energy functionals reproduces exact WRF-ARW stencils."""
+    import xarray_sql as xql
 
     # 1. Hydrostatic equilibrium is a stationary point of wrf_energy: grad(E, php) == 0.
     rest = init_warm_bubble(nz=4, ny=4, nx=4, amplitude_k=0.0, ns=2)
@@ -151,24 +156,34 @@ def test_variational_ddx_matches_explicit_rk3_and_hydrostatic_energy():
     )
     assert np.max(np.abs(f_vert_3d[1:-1])) < 1e-9
 
-    # 2. Full 3D RK3 step using variational ddx grad() matches explicit SQL to 1e-8.
+    # 2. On a warm bubble, grad(wrf_pwork, u) == -(p'_e - p'_w)/dx and
+    #    -kh * grad(wrf_dirichlet, thp) == kh * nabla_h^2(thp) to machine precision.
     tables = init_warm_bubble(nz=4, ny=4, nx=4, ns=2, physics="dry")
-    var_host = DataFusion()
-    exp_host = DataFusion()
-    tables.load_into(var_host)
-    tables.load_into(exp_host)
+    cfg = tables.config
+    host = DataFusion()
+    tables.load_into(host)
+    eos = xql.to_dataset(
+        host.query(sql_diagnose_eos(cfg)), dims=["k", "j", "i"]
+    )
+    host.load("diag_eos", eos)
+    p_pert = eos["p_pert"].values
+    pgf_u = xql.to_dataset(
+        host.query(sql_variational_pgf_u(cfg)), dims=["k", "j", "i"]
+    )["pgf_u"].values[:, :, :-1]
+    want_pgf_u = -(p_pert - np.roll(p_pert, 1, axis=2)) / cfg.dx
+    np.testing.assert_allclose(pgf_u, want_pgf_u, rtol=1e-12, atol=1e-12)
 
-    var_state = run_sql_rk3_step(var_host, tables.config, variational=True)
-    exp_state = run_sql_rk3_step(exp_host, tables.config, variational=False)
-    for tbl in STATE_TABLES:
-        for var in var_state[tbl].data_vars:
-            np.testing.assert_allclose(
-                var_state[tbl][var].values,
-                exp_state[tbl][var].values,
-                rtol=1e-8,
-                atol=1e-8,
-                err_msg=f"variational vs explicit mismatch on {tbl}.{var}",
-            )
+    diff_h = xql.to_dataset(
+        host.query(sql_variational_diff_thp(cfg)), dims=["k", "j", "i"]
+    )["diff_h"].values
+    thp = tables.datasets["state_mass"]["thp"].values
+    want_diff = cfg.kh * (
+        (np.roll(thp, -1, axis=2) - 2.0 * thp + np.roll(thp, 1, axis=2))
+        / (cfg.dx**2)
+        + (np.roll(thp, -1, axis=1) - 2.0 * thp + np.roll(thp, 1, axis=1))
+        / (cfg.dy**2)
+    )
+    np.testing.assert_allclose(diff_h, want_diff, rtol=1e-12, atol=1e-12)
 
 
 def test_ddx_adjoint_sensitivity_matches_finite_differences():

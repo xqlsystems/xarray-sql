@@ -3,13 +3,13 @@
 Implements the flux-form Euler equations of WRF-ARW (Skamarock et al.,
 ARW Technical Note §2–3; mirrored on GPU by Recast WOOF's ``woof/core/``)
 as a single unified, engine-portable SQL specification over tables registered
-from xarray Datasets.
+from xarray Datasets (assuming the ``xarray-sql[ml]`` extra with ``ddx``).
 
-When ``ddx`` is available (the default variational formulation), the
-conservative forces and diffusion in the **forward forecast itself** are
-derived directly via automatic differentiation (``grad()``) of three scalar
-physical energy functionals — eliminating hand-derived C-grid adjoint stencils
-and guaranteeing discrete energy/hydrostatic consistency by construction:
+Conservative forces and horizontal diffusion in the **forward forecast
+itself** are derived directly via ``ddx`` automatic differentiation
+(``grad()``) of three scalar physical energy functionals — eliminating
+hand-derived C-grid adjoint stencils and guaranteeing discrete
+energy/hydrostatic consistency by construction:
 
 ===============================  ====================================================
 WRF-ARW / physics operator       Unified SQL + ``ddx`` formulation
@@ -37,9 +37,7 @@ Kessler warm-rain physics        column expressions for saturation adjustment,
                                  ``wrf_stage1`` view built on the same ``sql_eos_cte``
 ===============================  ====================================================
 
-Every SQL statement runs identically on DataFusion, EinFold, and DuckDB, and
-the variational ``ddx`` forward formulation matches the algebraically expanded
-explicit SQL fallback to ``< 1e-9``.
+Every SQL statement runs identically on DataFusion, EinFold, and DuckDB.
 """
 
 from __future__ import annotations
@@ -422,15 +420,11 @@ def sql_tend_mass(
     v_tbl: str = "state_v",
     eos_tbl: str = "diag_eos",
     omega_tbl: str = "diag_omega",
-    variational: bool = False,
     var_diff_tbl: str = "var_diff_thp",
 ) -> str:
     """Slow tendencies for ``thp`` (plus ``qv, qc, qr`` when moist) on mass
-    cells: 3rd-order upwind flux-form advection + 3D eddy diffusion.
-
-    When ``variational=True``, horizontal Laplacian diffusion of ``thp`` comes
-    directly from ``-kh * grad(wrf_dirichlet, thp)`` (table ``var_diff_tbl``).
-    """
+    cells: 3rd-order upwind flux-form advection + variational Dirichlet
+    Laplacian diffusion (``-kh * grad(wrf_dirichlet, thp)``)."""
     nz, ny, nx = cfg.nz, cfg.ny, cfg.nx
     p = cfg.periodic
     # Mass-cell indices around cell (k, j, i) for 3rd-order upwind fluxes
@@ -476,10 +470,10 @@ def sql_tend_mass(
             f"+ ({fy_n} * ({qy_n}) - {fy_s} * ({qy_s})) / {cfg.dy} "
             f"+ vm.rdnw * (om_hi.omega * ({qz_hi}) - om_lo.omega * ({qz_lo})))"
         )
-        # Explicit horizontal eddy diffusion on perturbation field
+        # Horizontal eddy diffusion: variational Dirichlet gradient for thp
         if cfg.kh <= 0.0:
             diff_h = "0.0"
-        elif variational and var == "thp":
+        elif var == "thp":
             diff_h = "c.mu * vd.diff_h"
         else:
             diff_h = (
@@ -505,7 +499,7 @@ def sql_tend_mass(
 
     var_diff_join = (
         f"JOIN {var_diff_tbl} vd ON c.k = vd.k AND c.j = vd.j AND c.i = vd.i\n"
-        if variational and cfg.kh > 0.0
+        if cfg.kh > 0.0
         else ""
     )
 
@@ -554,16 +548,11 @@ def sql_tend_u(
     v_tbl: str = "state_v",
     eos_tbl: str = "diag_eos",
     omega_tbl: str = "diag_omega",
-    variational: bool = False,
     var_pgf_tbl: str = "var_pgf_u",
 ) -> str:
-    """Slow tendency ``ru`` on U-faces ``(k, j, i=0..nx)``: horizontal pressure
-    gradient (including hydrostatic base slope), advection, Coriolis ``+f * v``,
-    and eddy diffusion.
-
-    When ``variational=True``, the perturbation pressure gradient ``-(p'_e - p'_w)/dx``
-    comes directly from ``grad(wrf_pwork, u)`` (table ``var_pgf_tbl``).
-    """
+    """Slow tendency ``ru`` on U-faces ``(k, j, i=0..nx)``: variational
+    pressure gradient ``grad(wrf_pwork, u)`` (plus hydrostatic base slope),
+    advection, Coriolis ``+f * v``, and eddy diffusion."""
     nz, ny, nx = cfg.nz, cfg.ny, cfg.nx
     p = cfg.periodic
     # Mass cells immediately west (i_L) and east (i_R) of U-face i
@@ -591,23 +580,14 @@ def sql_tend_u(
         if cfg.kh > 0.0
         else "0.0"
     )
-    if variational:
-        pgf_pert = "+ 0.5 * (el.alpha + er.alpha) * vp.pgf_u"
-        vp_i = f"CASE WHEN u.i = {nx} THEN 0 ELSE u.i END" if p else "u.i"
-        var_pgf_join = (
-            f"JOIN {var_pgf_tbl} vp "
-            f"ON u.k = vp.k AND u.j = vp.j AND {vp_i} = vp.i\n"
-        )
-    else:
-        pgf_pert = f"- 0.5 * (el.alpha + er.alpha) * (er.p_pert - el.p_pert) / {cfg.dx}"
-        var_pgf_join = ""
+    vp_i = f"CASE WHEN u.i = {nx} THEN 0 ELSE u.i END" if p else "u.i"
     return f"""
 SELECT
   u.k, u.j, u.i,
   ({interior_mask}) * (
-    -- Horizontal pressure gradient (WRF eq. 2.23)
+    -- Horizontal pressure gradient via ddx grad(wrf_pwork, u) (WRF eq. 2.23)
     0.5 * (bcl.msf + bcr.msf) * 0.5 * (el.mu + er.mu) * (
-        {pgf_pert}
+        0.5 * (el.alpha + er.alpha) * vp.pgf_u
         - 0.5 * (el.alp + er.alp) * (bmr.pb - bml.pb) / {cfg.dx}
       )
     -- Advection of u (centered flux-form along x, y, eta)
@@ -625,7 +605,8 @@ SELECT
     + ({diff_h})
   ) AS ru
 FROM {u_tbl} u
-{var_pgf_join}JOIN vert_mass vm ON u.k = vm.k
+JOIN {var_pgf_tbl} vp ON u.k = vp.k AND u.j = vp.j AND {vp_i} = vp.i
+JOIN vert_mass vm ON u.k = vm.k
 JOIN {eos_tbl} el ON u.k = el.k AND u.j = el.j AND {i_l} = el.i
 JOIN {eos_tbl} er ON u.k = er.k AND u.j = er.j AND {i_r} = er.i
 JOIN base_col bcl ON u.j = bcl.j AND {i_l} = bcl.i
@@ -657,15 +638,11 @@ def sql_tend_v(
     v_tbl: str = "state_v",
     eos_tbl: str = "diag_eos",
     omega_tbl: str = "diag_omega",
-    variational: bool = False,
     var_pgf_tbl: str = "var_pgf_v",
 ) -> str:
-    """Slow tendency ``rv`` on V-faces ``(k, j=0..ny, i)``: horizontal pressure
-    gradient, advection, Coriolis ``-f * u``, and eddy diffusion.
-
-    When ``variational=True``, the perturbation pressure gradient ``-(p'_n - p'_s)/dy``
-    comes directly from ``grad(wrf_pwork, v)`` (table ``var_pgf_tbl``).
-    """
+    """Slow tendency ``rv`` on V-faces ``(k, j=0..ny, i)``: variational
+    pressure gradient ``grad(wrf_pwork, v)``, advection, Coriolis ``-f * u``,
+    and eddy diffusion."""
     nz, ny, nx = cfg.nz, cfg.ny, cfg.nx
     p = cfg.periodic
     if p:
@@ -691,22 +668,13 @@ def sql_tend_v(
         if cfg.kh > 0.0
         else "0.0"
     )
-    if variational:
-        pgf_pert = "+ 0.5 * (es.alpha + en.alpha) * vp.pgf_v"
-        vp_j = f"CASE WHEN v.j = {ny} THEN 0 ELSE v.j END" if p else "v.j"
-        var_pgf_join = (
-            f"JOIN {var_pgf_tbl} vp "
-            f"ON v.k = vp.k AND {vp_j} = vp.j AND v.i = vp.i\n"
-        )
-    else:
-        pgf_pert = f"- 0.5 * (es.alpha + en.alpha) * (en.p_pert - es.p_pert) / {cfg.dy}"
-        var_pgf_join = ""
+    vp_j = f"CASE WHEN v.j = {ny} THEN 0 ELSE v.j END" if p else "v.j"
     return f"""
 SELECT
   v.k, v.j, v.i,
   ({interior_mask}) * (
     0.5 * (bcs.msf + bcn.msf) * 0.5 * (es.mu + en.mu) * (
-        {pgf_pert}
+        0.5 * (es.alpha + en.alpha) * vp.pgf_v
         - 0.5 * (es.alp + en.alp) * (bmn.pb - bms.pb) / {cfg.dy}
       )
     - 0.5 * (es.mu + en.mu) * (
@@ -721,7 +689,8 @@ SELECT
     + ({diff_h})
   ) AS rv
 FROM {v_tbl} v
-{var_pgf_join}JOIN vert_mass vm ON v.k = vm.k
+JOIN {var_pgf_tbl} vp ON v.k = vp.k AND {vp_j} = vp.j AND v.i = vp.i
+JOIN vert_mass vm ON v.k = vm.k
 JOIN {eos_tbl} es ON v.k = es.k AND {j_s} = es.j AND v.i = es.i
 JOIN {eos_tbl} en ON v.k = en.k AND {j_n} = en.j AND v.i = en.i
 JOIN base_col bcs ON {j_s} = bcs.j AND v.i = bcs.i
@@ -756,16 +725,11 @@ def sql_tend_w_phi(
     w_tbl: str = "state_w",
     eos_tbl: str = "diag_eos",
     omega_tbl: str = "diag_omega",
-    variational: bool = False,
     var_vert_tbl: str = "var_force_w",
 ) -> str:
-    """Slow tendencies ``rw`` (buoyancy + vertical PG + advection + diffusion)
-    and ``rph`` (geopotential advection + ``g * w``) on full levels ``0..nz``.
-
-    When ``variational=True``, the vertical buoyancy & nonhydrostatic pressure
-    gradient ``g * (rdn * (p'_hi - p'_lo) - mu')`` comes directly from
-    ``g * rdn * grad(wrf_energy, php)`` (table ``var_vert_tbl``).
-    """
+    """Slow tendencies ``rw`` (variational buoyancy/PG ``g * rdn * grad(E, php)``
+    + advection + diffusion) and ``rph`` (geopotential advection + ``g * w``)
+    on full levels ``0..nz``."""
     nz, ny, nx = cfg.nz, cfg.ny, cfg.nx
     p = cfg.periodic
     im1 = _idx("sw.i", -1, nx, periodic=p)
@@ -782,21 +746,12 @@ def sql_tend_w_phi(
         if cfg.physics == "kessler"
         else ""
     )
-    if variational:
-        vert_force = f"{G} * vf.f_vert"
-        var_vert_join = (
-            f"JOIN {var_vert_tbl} vf "
-            "ON sw.k = vf.k AND sw.j = vf.j AND sw.i = vf.i\n"
-        )
-    else:
-        vert_force = f"{G} * (vw.rdn * (ehi.p_pert - elo.p_pert) - sc.mup)"
-        var_vert_join = ""
     return f"""
 SELECT
   sw.k, sw.j, sw.i,
   CASE WHEN sw.k = 0 OR sw.k = {nz} THEN 0.0 ELSE (
-    -- Vertical pressure gradient & buoyancy: g * (d(p')/d(eta) - mu')
-    {vert_force}
+    -- Vertical pressure gradient & buoyancy via ddx: g * rdn * grad(wrf_energy, php)
+    {G} * vf.f_vert
     {hydrometeor_drag}
     -- Horizontal & vertical advection of w
     - (bc.mub + sc.mup) * (
@@ -827,7 +782,8 @@ SELECT
     + {G} * sw.w
   ) END AS rph
 FROM {w_tbl} sw
-{var_vert_join}JOIN vert_w vw ON sw.k = vw.k
+JOIN {var_vert_tbl} vf ON sw.k = vf.k AND sw.j = vf.j AND sw.i = vf.i
+JOIN vert_w vw ON sw.k = vw.k
 JOIN vert_mass vm_top ON {nz - 1} = vm_top.k
 JOIN {col_tbl} sc ON sw.j = sc.j AND sw.i = sc.i
 JOIN base_col bc ON sw.j = bc.j AND sw.i = bc.i
@@ -1268,31 +1224,10 @@ def _diff_ds(
     return xr.Dataset(data_vars, coords=da.coords)
 
 
-def run_sql_rk3_step(
-    host,
-    cfg: ForecastConfig,
-    *,
-    variational: bool | None = None,
-) -> dict[str, xr.Dataset]:
+def run_sql_rk3_step(host, cfg: ForecastConfig) -> dict[str, xr.Dataset]:
     """Advance the registered WRF-ARW state tables by one full RK3 step
-    (``cfg.dt``) using pure SQL on ``host`` (DataFusion, EinFold, or DuckDB).
-
-    When ``variational`` is ``True`` (the default whenever
-    ``host.differentiates`` is ``True``), vertical buoyancy/PGF, horizontal
-    C-grid PGF, and horizontal Laplacian diffusion are derived directly via
-    ``ddx`` ``grad()`` of the atmospheric energy functionals (``wrf_energy``,
-    ``wrf_pwork``, and ``wrf_dirichlet``).
-    """
-    use_variational = (
-        bool(getattr(host, "differentiates", False))
-        if variational is None
-        else bool(variational)
-    )
-    if use_variational and not getattr(host, "differentiates", False):
-        raise RuntimeError(
-            "variational WRF-ARW formulation requires ddx (install xarray-sql[ml])"
-        )
-
+    (``cfg.dt``) using variational SQL + ``ddx`` ``grad()`` on ``host``
+    (DataFusion, EinFold, or DuckDB)."""
     # Snapshot time-t prognostic state tables so every RK3 stage integrates
     # forward from time t using the latest stage's slow tendencies.
     col_t = _table_to_ds(
@@ -1351,34 +1286,33 @@ def run_sql_rk3_step(
         )
 
         # 1b. Variational energy gradients via ddx (conservative forces + diffusion)
-        if use_variational:
+        host.load(
+            "var_force_w",
+            _table_to_ds(
+                host.query(sql_variational_vertical_force()),
+                ["k", "j", "i"],
+            ),
+        )
+        host.load(
+            "var_pgf_u",
+            _table_to_ds(
+                host.query(sql_variational_pgf_u(cfg)), ["k", "j", "i"]
+            ),
+        )
+        host.load(
+            "var_pgf_v",
+            _table_to_ds(
+                host.query(sql_variational_pgf_v(cfg)), ["k", "j", "i"]
+            ),
+        )
+        if cfg.kh > 0.0:
             host.load(
-                "var_force_w",
+                "var_diff_thp",
                 _table_to_ds(
-                    host.query(sql_variational_vertical_force()),
+                    host.query(sql_variational_diff_thp(cfg)),
                     ["k", "j", "i"],
                 ),
             )
-            host.load(
-                "var_pgf_u",
-                _table_to_ds(
-                    host.query(sql_variational_pgf_u(cfg)), ["k", "j", "i"]
-                ),
-            )
-            host.load(
-                "var_pgf_v",
-                _table_to_ds(
-                    host.query(sql_variational_pgf_v(cfg)), ["k", "j", "i"]
-                ),
-            )
-            if cfg.kh > 0.0:
-                host.load(
-                    "var_diff_thp",
-                    _table_to_ds(
-                        host.query(sql_variational_diff_thp(cfg)),
-                        ["k", "j", "i"],
-                    ),
-                )
 
         # 2. Compute slow tendencies at t*
         host.load(
@@ -1387,31 +1321,19 @@ def run_sql_rk3_step(
         )
         host.load(
             "tend_mass",
-            _table_to_ds(
-                host.query(sql_tend_mass(cfg, variational=use_variational)),
-                ["k", "j", "i"],
-            ),
+            _table_to_ds(host.query(sql_tend_mass(cfg)), ["k", "j", "i"]),
         )
         host.load(
             "tend_u",
-            _table_to_ds(
-                host.query(sql_tend_u(cfg, variational=use_variational)),
-                ["k", "j", "i"],
-            ),
+            _table_to_ds(host.query(sql_tend_u(cfg)), ["k", "j", "i"]),
         )
         host.load(
             "tend_v",
-            _table_to_ds(
-                host.query(sql_tend_v(cfg, variational=use_variational)),
-                ["k", "j", "i"],
-            ),
+            _table_to_ds(host.query(sql_tend_v(cfg)), ["k", "j", "i"]),
         )
         host.load(
             "tend_w",
-            _table_to_ds(
-                host.query(sql_tend_w_phi(cfg, variational=use_variational)),
-                ["k", "j", "i"],
-            ),
+            _table_to_ds(host.query(sql_tend_w_phi(cfg)), ["k", "j", "i"]),
         )
 
         # 3. Initialize acoustic perturbations relative to t*: q'' = q^t - q^{t*}
