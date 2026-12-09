@@ -1,116 +1,87 @@
-# Delegation note: integrating `benchmarks/weather` with `datafusion-accelerated`
+# Delegation spec: running pure-SQL weather forecasting on GPUs with `datafusion-accelerated`
 
-*From:* the `xarray-sql` weather demo implementation (`benchmarks/weather/`)
-*To:* the `datafusion-accelerated` agent (`xqlsystems/datafusion-accelerated`)
+*From:* `xarray-sql` weather demo (`benchmarks/weather/`)
+*To:* `datafusion-accelerated` agent (`xqlsystems/datafusion-accelerated`)
 
-## Context
+## Goal
 
-`benchmarks/weather/` implements a 3D nonhydrostatic compressible WRF-ARW
-weather forecast (`01_wrf_forecast.py`) and a `ddx`-differentiable 4D-Var
-data assimilation loop (`02_4dvar_assimilation.py`), with first-class
-cloud-native initialization from [dynamical.org](https://dynamical.org)
-(`noaa-hrrr-analysis-virtual` on native 3 km WRF model levels and
-`noaa-gfs-analysis-virtual` on 0.25° pressure levels).
+Run the **pure variational SQL WRF-ARW forecast and 4D-Var assimilation** in `benchmarks/weather/wrf_sql.py` and `benchmarks/weather/wrf_sql_colab.ipynb` directly on a modest GPU (starting with a 16 GB Google Colab T4 or 11 GB GTX 1080 Ti) using `datafusion-accelerated` + `einfold` + `ddx`, with zero changes to the SQL queries and no dependency on an external weather model for GPU execution.
 
-Because `datafusion-accelerated` currently has M0a (CPU Rust core) on
-`main` and does not yet expose M1/M2 Python bindings, `KernelExec`, or a
-CUDA `Device` crate, the weather demo ships a thin Option 2A host adapter
-in `_wx_hosts.py` (`AcceleratedHost`) modeled directly on
-`datafusion-accelerated`'s design doc (`docs/design.md` §5). It plugs in
-[Recast WOOF-ArWen](https://github.com/recastsystems/woof) (`_woof_kernel.py`)
-as a label-bound CUDA GPU kernel on modest NVIDIA cards (such as a 16 GB
-Google Colab T4 or 11 GB GTX 1080 Ti), while keeping DataFusion SQL as the
-fallback and semantic reference (R1, R6, R13).
+Recast WOOF (`_woof_kernel.py`) remains supported as an optional hand-bound CUDA kernel and as the concrete speed and accuracy benchmark (`13 to 26 ms/step` on `24x64x64` and live `dynamical.org` HRRR/GFS grids, `< 3.5 MB` VRAM on a GTX 1080 Ti).
 
-This note specifies the exact interface mapping, concrete findings from
-running an NWP workload in SQL, and what `datafusion-accelerated` needs to
-drop in behind `benchmarks/weather/` with zero changes to the SQL or demo
-scripts.
+## Why this workload is a clean target
 
-## 1. 1-to-1 interface mapping
+On an `8x32x32` San Francisco Bay Area grid (8,192 cells), a full 3D nonhydrostatic RK3 + Kessler step in CPU DataFusion currently takes `2.6 s/step`. Almost all of that time is per-query planning and Python Arrow round-trips across ~25 small queries per RK3 step, not arithmetic. Every SQL query in `wrf_sql.py` and `wrf_sql_colab.ipynb` falls into four compact relational operator families.
 
-| `benchmarks/weather/_wx_hosts.py` | `datafusion-accelerated` target (`docs/design.md`) | Notes |
-|---|---|---|
-| `AcceleratedHost(backend=..., strict=...)` | `SessionContext(SessionConfig().with_extension(AcceleratedConfig(strict=...))).with_extensions(Accelerator(), Cuda())` | §5.1; `strict` turns kernel declines into errors (R8). |
-| `TableHandle(name, dataset, version, tier)` | `TableHandle` + `TableStore` in `RuntimeEnv` | §5.2; 5 mutable state handles (`state_col`, `state_mass`, `state_u`, `state_v`, `state_w`) + 11 read-only pinned static handles (`base_*`, `vert_*`, `ac_inv`, `lbc_*`). |
-| `host.register_kernel("wrf.rk3_step", factory)` | `@runtime.kernel("wrf.rk3_step", prepare=..., assumes=["complete", "no_nulls"])` | §5.7; binds a Python/CUDA kernel (here WOOF's `dycore.step`) to a labelled step. |
-| `host.compile_step(label, state_names=..., sql_fallback=...)` | `Program(ctx, STEPS, state=..., outputs=...).lower().compile()` | §5.4; compiles once, runs N steps without replanning (R3), publishes all 5 state handles atomically (R5). |
-| `compiled.run(n_steps=N, check=True)` | `compiled.run()` with `SET accelerated.checking.sample = ...` | R1 / R8; runs DataFusion SQL beside the bound kernel and reports error diagnostics. |
-| `host.explain()` | `compiled.explain()` + `EXPLAIN ANALYZE` | R8 / R10; prints schedule, declines, host↔device transfer bytes, and VRAM usage. |
+## 1. Operator families to lower on device (`ArrayBackend`)
 
-## 2. Requirements & learnings from this NWP workload
+To run the pure-SQL forecast on GPU (via JAX/XLA or CuPy as `ArrayBackend` on a T4), `datafusion-accelerated` needs device lowering for four patterns:
 
-### 2.1 Multi-table atomic state on staggered grids (validates R5 & D21)
-WRF-ARW uses an Arakawa C-grid with five distinct coordinate shapes:
-- `state_col (ny, nx)`
-- `state_mass (nz, ny, nx)` (4 variables: `thp, qv, qc, qr`)
-- `state_u (nz, ny, nx+1)`
-- `state_v (nz, ny+1, nx)`
-- `state_w (nz+1, ny, nx)` (2 variables: `w, php`)
+| # | Operator family | Where it appears in `wrf_sql.py` / `wrf_sql_colab.ipynb` | Target array lowering |
+|---|---|---|---|
+| 1 | **Elementwise projections & same-key equi-joins** | `sql_diagnose_eos`, `sql_acoustic_p_inc`, `sql_kessler_microphysics`, Davies LBC relaxation, state folds (`+ - * /`, `power`, `exp`, `CASE WHEN`, `GREATEST`, `LEAST`) | Fused elementwise GPU kernels |
+| 2 | **Batched 1D column contractions** (`SUM(w * x) GROUP BY ...`) | Vertical mass flux `Omega` (`JOIN vert_omega`), vertically implicit Crank-Nicolson `w` solve (`JOIN ac_inv`), column mass tendency `rmu` (`SUM(dnw * div)`) | `einfold` folds -> `einsum` / batched `matmul` |
+| 3 | **Shifted integer-coordinate stencil equi-joins** | 1D neighbor tables (`shift_i`, `shift_j`, `shift_k`) and shifted face joins (`i+1`, `j+1`, `k+1`, clamped `±1, ±2`) for 3rd-order upwind advection, flux divergence, and C-grid averages | `einfold` shifted folds -> array slicing / `roll` / pad |
+| 4 | **`ddx`-rewritten variational force & 4D-Var plans** | Forward forces (`vw.rdn * grad(wrf_energy, sw.php)`, `grad(wrf_pwork, u/v)`, `-kh * grad(wrf_dirichlet, thp)`) and 4D-Var `grad(loss, thp)` through `wrf_stage1` | Execute `ddx` rewritten forward/backward steps on device without copying temp tables (`__ddx_*`) to host |
 
-Every forecast step updates all five together, while 11 static tables
-(`base_col`, `base_mass`, `base_w`, `vert_mass`, `vert_w`, `vert_omega`,
-`ac_inv`, `lbc_*`) stay pinned and immutable across the whole run.
-`datafusion-accelerated`'s multi-table `Program` state and atomic publish
-fit this cleanly; make sure Python `Program` allows mixed-dimensionality
-state tables (2D + 3D staggered) in one atomic publish and marks read-only
-tables as pinned on device across runs.
+## 2. Runtime & API requirements
 
-### 2.2 Stateful external GPU kernels (`prepare` + resident scratch + DLPack/CuPy borrow)
-`WoofStepKernel` allocates a single persistent `woof.core.state.DomainState`
-on GPU in `prepare()` and advances it in place across `N` steps without
-allocating or copying between steps. For `datafusion-accelerated` §5.7:
-- **Zero-copy CuPy / DLPack interop in Python `KernelArgs`**: let a bound
-  Python kernel borrow resident device buffers via `__cuda_array_interface__`
-  or `__dlpack__` on the runtime's CUDA stream, and let `prepare(signature)`
-  allocate/register persistent kernel workspace inside the runtime's device
-  `MemoryPool` (so `explain()` and OOM checks see WOOF's scratch VRAM too!).
-- **Multi-step residency**: running 60–360 forecast steps (1–6 hours of
-  3 km weather) must keep all 5 state handles in device memory and trigger
-  `CopyExec` (device → host) *only* on history output intervals (e.g. every
-  15 or 60 forecast minutes).
+### 2.1 Mixed-dimension Xarray schema residency (validates R3, R4, R5, D21)
+`wrf_sql_colab.ipynb` registers the entire Arakawa C-grid as two mixed-dimension Xarray Datasets via `xarray-sql` schema registration:
 
-### 2.3 Checking mode tolerance for FP32 physics kernels vs FP64 SQL
-Production NWP GPU kernels (like WOOF-ArWen) compute in **float32** to fit
-regional domains on 12–16 GB cards (e.g., Google Colab T4), whereas
-DataFusion SQL evaluates in **float64** (and may differ slightly in
-sub-operator details such as 3rd-order vs 5th-order advection or exact WRF
-limiter branches).
-- Recommendation: expose configurable tolerance / custom comparator hooks
-  in `accelerated.checking` (in addition to §6.3's strict float-sum bound
-  for `einfold`-proved nodes), clearly distinguishing **proved** nodes
-  (`einfold` folds/shifted folds, tight bound) from **hand-bound physics
-  kernels** (tested by RMSE/physical tolerance, matching §5.7's note that
-  "hand-written kernels are tested, not proved").
+- **Mutable prognostic schema `state`** (updated atomically every RK3 stage):
+  - `state.col (j, i)`: `mup`
+  - `state.mass (k, j, i)`: `thp, qv, qc, qr`
+  - `state.u (k, j, iu)`: `u` (length `nx + 1`)
+  - `state.v (k, jv, i)`: `v` (length `ny + 1`)
+  - `state.w (kw, j, i)`: `w, php` (length `nz + 1`)
+- **Pinned read-only schema `grid`** (immutable across all forecast steps):
+  - `grid.col`, `grid.mass`, `grid.u`, `grid.v`, `grid.w`, `grid.vert_mass`, `grid.vert_w`, `grid.vert_omega`, `grid.ac_inv`, `grid.shift_i`, `grid.shift_j`
 
-### 2.4 Pure-SQL GPU acceleration via `einfold` & variational `ddx` (beyond hand-bound WOOF)
-A defining goal of XQL is making **readable, mathematically correct SQL itself fast on GPUs**. In `wrf_sql.py`, the core WRF-ARW numerical operators are intentionally expressed as high-level relational & differentiable primitives:
-1. **Variational forces via `ddx` `grad()` in the forward step**:
-   - Vertical buoyancy & nonhydrostatic PGF: `vw.rdn * grad(wrf_energy, sw.php)` from total internal + gravitational potential energy `E = sum mu(-deta)(cv T + phi)` (matches manual WRF stencils to `2.9e-10`, vanishes identically at hydrostatic equilibrium).
-   - Horizontal C-grid PGF: `grad(wrf_pwork, u)` and `grad(wrf_pwork, v)` from pressure-volume work `W_p = sum p' div_h(v)` (matches manual C-grid PGF to `5.55e-17` on both periodic and open domains, guaranteeing discrete energy/adjoint conservation `<u, Gp> = -<Du, p>`).
-   - Horizontal Laplacian eddy diffusion: `-kh * grad(wrf_dirichlet, thp)` from discrete Dirichlet roughness energy `0.5 * sum |grad_h thp|^2` (matches 5-point Laplacian to `2.17e-19`).
-2. **Exact discrete vertical mass flux $\Omega$**: `JOIN vert_omega` + `SUM(weight * div) GROUP BY kw, j, i` (`einfold` fold).
-3. **Vertically implicit Crank–Nicolson acoustic solve**: `JOIN ac_inv` + `SUM(inv * rhs) GROUP BY kw, j, i` (`einfold` batched column contraction).
-4. **3rd-order upwind advection**: shifted integer-coordinate joins (same pattern as `04_samudra.py` and `einfold` shifted folds).
+Requirements for Python `Program`:
+1. Accept schema-qualified table names (`state.mass`, `grid.ac_inv`) in `Program(ctx, steps, state=..., outputs=...)`.
+2. Keep all mutable `state.*` handles and read-only `grid.*` handles resident in device VRAM across `N` forecast steps, compiling the step plan once and copying device -> host only when history output is requested.
+3. Publish updates to all five staggered `state.*` tables atomically per step.
 
-Once `datafusion-accelerated` M2 + `datafusion-accelerated-einfold` + `datafusion-accelerated-ddx` land, **the unified variational SQL forecast itself** (not only the hand-bound WOOF CUDA kernel!) can compile directly onto GPUs/TPUs via `ArrayBackend` (JAX/XLA on Colab T4 & TPU, CuPy/Triton on CUDA, MLX on Apple Silicon) — with WOOF's measured GTX 1080 Ti throughput (`13–26 ms/step` on `24×64×64` / `12×48×48` / `8×64×64`, `< 3.5 MB` VRAM) serving as the concrete speed & accuracy target!
+### 2.2 Device-resident `ddx` execution & composable AD
+1. **No host round-trip for `ddx` intermediates**: `wrf_sql.py` calls `grad(wrf_energy, php)`, `grad(wrf_pwork, u/v)`, and `grad(wrf_dirichlet, thp)` inside every RK3 stage. Today `ddxdb.rewrite()` registers temporary tables (`__ddx_*_grad_*`) on the CPU context. Keeping those intermediates on device inside `Program` removes the host barrier on every RK3 stage.
+2. **Composable 2nd-order AD / `grad()` inside views**: Today `ddxdb` rejects `grad()` inside `CREATE VIEW` and materializes temp tables on rewrite, so `wrf_stage1` cannot yet embed `grad(wrf_energy, php)` and be differentiated a second time for 4D-Var. Exposing `ddx_ad`'s composable Substrait program chaining (`grad_plan` lowered directly without eager host materialization) will unify the variational forward view and 4D-Var into one plan.
+3. **Checkpointing (M3 save points)**: Unrolling multiple RK3 steps inside one SQL view hits DataFusion CTE inlining growth. Device-resident save points between steps will enable multi-hour 4D-Var windows and online training of hybrid physics-ML subgrid closures directly in SQL.
 
-### 2.5 Plan size, `grad()` inside views, & multi-step `ddx` 4D-Var
-Two concrete findings from unifying `wrf_sql.py` with `ddx`:
-- **2nd-order AD / `grad()` inside `CREATE VIEW`**: Today `ddxdb` supports `grad()` in single `SELECT` queries (materializing temp tables `__ddx_*_grad_*` via `rewrite`), so `grad()` cannot yet be embedded inside a `CREATE VIEW` and differentiated a second time for 4D-Var. Exposing `ddx_ad`'s composable Substrait program chaining (`grad_plan` -> SQL/device lowering without eager host temp tables) will let 4D-Var differentiate directly through variational forward views!
-- **Multi-step checkpointing**: Materializing each physical stage into a session table keeps DataFusion's execution time **~8–12× faster than DuckDB** on CPU, and `02_4dvar_assimilation.py` differentiates the unified `wrf_stage1` view cleanly (`7.6e-12` vs finite differences across DataFusion, EinFold, and DuckDB). `datafusion-accelerated-ddx` (shared CTE splitting + M3 save points / checkpointing) will unlock **multi-hour 4D-Var windows** and hybrid NeuralGCM-style physics+ML training directly on modest GPUs!
+### 2.3 Optional hand-bound GPU kernels (`@runtime.kernel`)
+For hand-tuned external CUDA kernels like Recast WOOF (`_woof_kernel.py`):
 
-## 3. Suggested integration sequence
+| Prototype in `_wx_hosts.py` | Target in `datafusion-accelerated` (`docs/design.md`) |
+|---|---|
+| `AcceleratedHost(backend=..., strict=...)` | `SessionContext(SessionConfig().with_extension(AcceleratedConfig(strict=...))).with_extensions(Accelerator(), Cuda())` |
+| `TableHandle(name, dataset, version, tier)` | `TableHandle` + `TableStore` in `RuntimeEnv` |
+| `host.register_kernel("wrf.rk3_step", factory)` | `@runtime.kernel("wrf.rk3_step", prepare=..., assumes=["complete", "no_nulls"])` |
+| `host.compile_step(label, state_names=..., sql_fallback=...)` | `Program(ctx, steps, state=..., outputs=...).lower().compile()` |
+| `compiled.run(n_steps=N, check=True)` | `compiled.run()` with configurable checking tolerance (distinguishing proved `einfold` nodes from FP32 physics kernels tested by RMSE) |
+| `host.explain()` | `compiled.explain()` + `EXPLAIN ANALYZE` (schedule, declines, host<->device bytes, VRAM) |
 
-1. **M0 Python bindings**: expose `Program`, `TableHandle`, and
-   `Accelerator` via `SessionContext.with_extensions(...)`; swap
-   `AcceleratedHost`'s CPU fallback path in `_wx_hosts.py` onto it (zero
-   changes to `wrf_sql.py` or `01_wrf_forecast.py`).
-2. **M1/M2 + CUDA integration**: expose Python `@runtime.kernel(label)`
-   with `prepare` + DLPack/CuPy buffer borrowing; re-register
-   `WoofStepKernel` directly on `datafusion_accelerated.Accelerator` and
-   retire `_wx_hosts.py`'s prototype `CompiledStep`.
-3. **M2 + `einfold` B-0/B-1**: benchmark the un-bound pure-SQL WRF-ARW
-   path on T4 GPU and TPU through `datafusion-accelerated-einfold`, using
-   `01_wrf_forecast.py` and `02_4dvar_assimilation.py` as NWP acceptance
-   fixtures alongside nanoGPT and Samudra.
+Support zero-copy `__cuda_array_interface__` / `__dlpack__` borrowing in Python `KernelArgs` and account for persistent `prepare()` scratch buffers in the device `MemoryPool`.
+
+## 3. Concrete SQL constraints learned from live testing
+
+Keep these constraints in mind when lowering or testing SQL from `benchmarks/weather/`:
+
+- **Avoid `LATERAL` joins**: DataFusion 55 rejects scalar outer references in physical planning, `datafusion-substrait` / `einfold` reject `outer_ref`, and DuckDB decorrelates `LATERAL` by putting differentiated columns into `GROUP BY` keys (rejected by `ddx-ad`). All queries in `benchmarks/weather/` use flat CTEs and equi-joins.
+- **Avoid unary minus inside `grad()` CTEs on DuckDB 1.4**: DuckDB 1.4's Substrait producer emits unary `-x` as 1-arg `subtract(x)`, which `ddx-ad` rejects. Write `0.0 - x` inside differentiated expressions.
+- **1D neighbor lookup tables (`shift_i`, `shift_j`, `shift_k`)**: Used instead of `LEAST`/`GREATEST`/`%` in differentiable views so DataFusion, EinFold, and DuckDB all produce identical Substrait plans and exact `ddx` gradients (`7.6e-12` vs finite differences).
+
+## 4. Acceptance criteria and milestones
+
+### Milestone A: Pure-SQL residency & CPU `Program` (M0 Python bindings)
+- Swap `_wx_hosts.py`'s CPU fallback path onto `datafusion_accelerated.Program` with zero changes to `wrf_sql.py` or `01_wrf_forecast.py`.
+- `pytest tests/test_weather_demos.py -m "not integration"` passes with `< 1e-9` agreement against plain DataFusion.
+
+### Milestone B: Pure-SQL WRF-ARW on Colab T4 GPU (`ArrayBackend` + `einfold` + `ddx`)
+- Lower operator families 1 through 4 onto `ArrayBackend` (JAX/XLA or CuPy on CUDA 12 T4).
+- **Correctness**: `01_wrf_forecast.py --init bubble --physics kessler --nz 8 --ny 8 --nx 8 --steps 5` running pure SQL on GPU matches CPU DataFusion to `< 1e-9` (FP64) or `< 1e-3` (FP32).
+- **Throughput & residency**: `24x64x64`, 60 steps (Kessler) runs **pure SQL (no WOOF)** on a T4 GPU with zero per-step host<->device copies and `< 50 ms/step` warm (reference: WOOF CUDA runs at `24 ms/step`, `3.21 MB` VRAM on GTX 1080 Ti).
+- **Notebook drop-in**: `benchmarks/weather/wrf_sql_colab.ipynb` runs on a Colab T4 GPU by enabling the `datafusion-accelerated` extension on `ctx`, with no edits to any SQL query.
+- **4D-Var on GPU**: `02_4dvar_assimilation.py` runs `grad(loss, thp)` on device and matches central finite differences to `< 1e-8` (FP64) / `< 1e-4` (FP32).
+
+### Milestone C: Optional hand-bound CUDA kernel integration
+- Re-register `WoofStepKernel` directly via `@runtime.kernel("wrf.rk3_step")` with DLPack/CuPy buffer borrowing and retire `_wx_hosts.py`'s prototype `CompiledStep`.
