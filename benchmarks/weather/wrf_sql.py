@@ -348,12 +348,12 @@ def sql_tend_u(
     *,
     u_tbl: str = "state_u",
     v_tbl: str = "state_v",
-    w_tbl: str = "state_w",
     eos_tbl: str = "diag_eos",
     omega_tbl: str = "diag_omega",
 ) -> str:
     """Slow tendency ``ru`` on U-faces ``(k, j, i=0..nx)``: horizontal pressure
-    gradient (with terrain metric), advection, Coriolis ``+f * v``, and diffusion."""
+    gradient (including hydrostatic base slope), advection, Coriolis ``+f * v``,
+    and eddy diffusion."""
     nz, ny, nx = cfg.nz, cfg.ny, cfg.nx
     p = cfg.periodic
     # Mass cells immediately west (i_L) and east (i_R) of U-face i
@@ -385,17 +385,10 @@ def sql_tend_u(
 SELECT
   u.k, u.j, u.i,
   ({interior_mask}) * (
-    -- Horizontal pressure gradient + terrain-following metric (WRF eq. 2.23)
-    - 0.5 * (bcl.msf + bcr.msf) * (
-        0.5 * (el.mu + er.mu) * (
-          0.5 * (el.alpha + er.alpha) * (er.p_pert - el.p_pert) / {cfg.dx}
-          + 0.5 * (el.alp + er.alp) * (bmr.pb - bml.pb) / {cfg.dx}
-        )
-        + 0.5 * (
-            (ph_r_lo.ph + ph_r_hi.ph) - (ph_l_lo.ph + ph_l_hi.ph)
-          ) / (2.0 * {cfg.dx}) * 0.5 * (
-            (el.p_pert - er.p_pert) * 0.0
-          )
+    -- Horizontal pressure gradient (WRF eq. 2.23)
+    - 0.5 * (bcl.msf + bcr.msf) * 0.5 * (el.mu + er.mu) * (
+        0.5 * (el.alpha + er.alpha) * (er.p_pert - el.p_pert) / {cfg.dx}
+        + 0.5 * (el.alp + er.alp) * (bmr.pb - bml.pb) / {cfg.dx}
       )
     -- Advection of u (centered flux-form along x, y, eta)
     - 0.5 * (el.mu + er.mu) * (
@@ -433,22 +426,6 @@ JOIN {omega_tbl} om_l_lo ON u.k = om_l_lo.k AND u.j = om_l_lo.j AND {i_l} = om_l
 JOIN {omega_tbl} om_r_lo ON u.k = om_r_lo.k AND u.j = om_r_lo.j AND {i_r} = om_r_lo.i
 JOIN {omega_tbl} om_l_hi ON (u.k + 1) = om_l_hi.k AND u.j = om_l_hi.j AND {i_l} = om_l_hi.i
 JOIN {omega_tbl} om_r_hi ON (u.k + 1) = om_r_hi.k AND u.j = om_r_hi.j AND {i_r} = om_r_hi.i
-JOIN (
-  SELECT bw.k, bw.j, bw.i, bw.phb + sw.php AS ph
-  FROM base_w bw JOIN {w_tbl} sw ON bw.k = sw.k AND bw.j = sw.j AND bw.i = sw.i
-) ph_l_lo ON u.k = ph_l_lo.k AND u.j = ph_l_lo.j AND {i_l} = ph_l_lo.i
-JOIN (
-  SELECT bw.k, bw.j, bw.i, bw.phb + sw.php AS ph
-  FROM base_w bw JOIN {w_tbl} sw ON bw.k = sw.k AND bw.j = sw.j AND bw.i = sw.i
-) ph_l_hi ON (u.k + 1) = ph_l_hi.k AND u.j = ph_l_hi.j AND {i_l} = ph_l_hi.i
-JOIN (
-  SELECT bw.k, bw.j, bw.i, bw.phb + sw.php AS ph
-  FROM base_w bw JOIN {w_tbl} sw ON bw.k = sw.k AND bw.j = sw.j AND bw.i = sw.i
-) ph_r_lo ON u.k = ph_r_lo.k AND u.j = ph_r_lo.j AND {i_r} = ph_r_lo.i
-JOIN (
-  SELECT bw.k, bw.j, bw.i, bw.phb + sw.php AS ph
-  FROM base_w bw JOIN {w_tbl} sw ON bw.k = sw.k AND bw.j = sw.j AND bw.i = sw.i
-) ph_r_hi ON (u.k + 1) = ph_r_hi.k AND u.j = ph_r_hi.j AND {i_r} = ph_r_hi.i
 ORDER BY u.k, u.j, u.i
 """
 
