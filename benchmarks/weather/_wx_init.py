@@ -689,6 +689,46 @@ def _stagger_horizontal(
     return u, v
 
 
+def _hrrr_latlon_to_xy(lat_deg: float, lon_deg: float) -> tuple[float, float]:
+    """Spherical Lambert Conformal Conic forward projection matching HRRR's
+    CF ``spatial_ref`` (R=6371229 m, lat0=lat1=lat2=38.5 deg, lon0=-97.5 deg).
+
+    Lets us locate the ``(y, x)`` bounding box in microseconds using only the
+    1D ``x``/``y`` coordinate arrays instead of downloading the full 30 MB 2D
+    CONUS ``latitude``/``longitude`` grids.
+    """
+    r_earth = 6_371_229.0
+    lat0 = np.deg2rad(38.5)
+    lon0 = np.deg2rad(-97.5)
+    lat = np.deg2rad(lat_deg)
+    # Normalize longitude to [-180, 180]
+    lon = np.deg2rad(((lon_deg + 180.0) % 360.0) - 180.0)
+    n = np.sin(lat0)
+    f = np.cos(lat0) * np.power(np.tan(0.25 * np.pi + 0.5 * lat0), n) / n
+    rho0 = r_earth * f / np.power(np.tan(0.25 * np.pi + 0.5 * lat0), n)
+    rho = r_earth * f / np.power(np.tan(0.25 * np.pi + 0.5 * lat), n)
+    theta = n * (lon - lon0)
+    return float(rho * np.sin(theta)), float(rho0 - rho * np.cos(theta))
+
+
+def _hrrr_xy_to_latlon(
+    x_2d: np.ndarray, y_2d: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Inverse spherical Lambert Conformal Conic for HRRR ``(x, y) -> (lat, lon)``."""
+    r_earth = 6_371_229.0
+    lat0 = np.deg2rad(38.5)
+    lon0 = np.deg2rad(-97.5)
+    n = np.sin(lat0)
+    f = np.cos(lat0) * np.power(np.tan(0.25 * np.pi + 0.5 * lat0), n) / n
+    rho0 = r_earth * f / np.power(np.tan(0.25 * np.pi + 0.5 * lat0), n)
+    dy = rho0 - y_2d
+    rho = np.hypot(x_2d, dy)
+    theta = np.arctan2(x_2d, dy)
+    lat = 2.0 * np.arctan(np.power(r_earth * f / rho, 1.0 / n)) - 0.5 * np.pi
+    lon = lon0 + theta / n
+    return np.rad2deg(lat), np.rad2deg(lon)
+
+
 def _init_hrrr_from_dynamical(
     *,
     lat: float,
@@ -720,110 +760,143 @@ def _init_hrrr_from_dynamical(
         t_idx = int(np.argmin(np.abs(times - np.datetime64(init_time))))
     t_init = times[t_idx]
 
-    # Locate nearest (y, x) cell on HRRR's 3 km Lambert Conformal Conic grid.
-    lat_2d = np.asarray(ds_sfc["latitude"].values, dtype=np.float64)
-    lon_2d = np.asarray(ds_sfc["longitude"].values, dtype=np.float64)
-    lon_adj = lon if np.min(lon_2d) < 0 else (lon % 360.0)
-    dist2 = (lat_2d - lat) ** 2 + (lon_2d - lon_adj) ** 2
-    cy, cx = np.unravel_index(int(np.argmin(dist2)), dist2.shape)
-    y0 = max(0, min(cy - ny // 2, lat_2d.shape[0] - ny))
-    x0 = max(0, min(cx - nx // 2, lat_2d.shape[1] - nx))
+    # Locate nearest (y, x) cell on HRRR's 3 km Lambert Conformal Conic grid
+    # analytically via 1D x/y coords (avoids reading 30 MB 2D lat/lon grids).
+    x_1d = np.asarray(ds_sfc["x"].values, dtype=np.float64)
+    y_1d = np.asarray(ds_sfc["y"].values, dtype=np.float64)
+    x_pt, y_pt = _hrrr_latlon_to_xy(lat, lon)
+    cx = int(np.argmin(np.abs(x_1d - x_pt)))
+    cy = int(np.argmin(np.abs(y_1d - y_pt)))
+    y0 = max(0, min(cy - ny // 2, len(y_1d) - ny))
+    x0 = max(0, min(cx - nx // 2, len(x_1d) - nx))
     ys = slice(y0, y0 + ny)
     xs = slice(x0, x0 + nx)
+    flip_y = bool(ny > 1 and y_1d[y0 + 1] < y_1d[y0])
 
-    # Pull only the requested regional cutout & timestamp from cloud storage.
+    def _orient_2d(a: np.ndarray) -> np.ndarray:
+        return a[::-1, :] if flip_y else a
+
+    def _orient_3d(a: np.ndarray) -> np.ndarray:
+        return a[:, ::-1, :] if flip_y else a
+
+    # Subsample vertical levels BEFORE reading from cloud storage: each
+    # virtual HRRR model level is an individual GRIB2 message, so selecting
+    # only the levels needed to bracket our ``nz`` eta layers cuts cloud I/O
+    # by 5-10x on modest connections and Colab.
+    n_ml = int(ds_ml.sizes["model_level"])
+    ml_idx = np.unique(
+        np.linspace(0, n_ml - 1, min(n_ml, max(nz + 2, 8)), dtype=int)
+    )
+
+    # Pull only the requested regional cutout, levels & timestamp from cloud storage.
     sfc_sub = (
         ds_sfc[["pressure_surface", "geopotential_height_surface"]]
         .isel(time=t_idx, y=ys, x=xs)
         .load()
     )
-    ml_vars = [
-        v
-        for v in (
-            "pressure",
-            "temperature",
-            "wind_u",
-            "wind_v",
-            "vertical_velocity",
-            "specific_humidity",
-            "cloud_mixing_ratio",
-            "rain_mixing_ratio",
+    want_vars = ["pressure", "temperature", "wind_u", "wind_v"]
+    if physics == "kessler":
+        want_vars.extend(
+            ["specific_humidity", "cloud_mixing_ratio", "rain_mixing_ratio"]
         )
-        if v in ds_ml
-    ]
-    ml_sub = ds_ml[ml_vars].isel(time=t_idx, y=ys, x=xs).load()
+    ml_vars = [v for v in want_vars if v in ds_ml]
+    ml_sub = (
+        ds_ml[ml_vars].isel(time=t_idx, model_level=ml_idx, y=ys, x=xs).load()
+    )
 
-    psfc = np.asarray(sfc_sub["pressure_surface"].values, dtype=np.float64)
-    ht = np.nan_to_num(
-        np.asarray(
-            sfc_sub["geopotential_height_surface"].values, dtype=np.float64
-        ),
-        nan=0.0,
+    psfc = _orient_2d(
+        np.asarray(sfc_sub["pressure_surface"].values, dtype=np.float64)
+    )
+    ht = _orient_2d(
+        np.nan_to_num(
+            np.asarray(
+                sfc_sub["geopotential_height_surface"].values, dtype=np.float64
+            ),
+            nan=0.0,
+        )
     )
 
     # HRRR model_level runs surface (1) upward to 50. Transpose to (level, y, x).
-    p_ml = np.asarray(
-        ml_sub["pressure"].transpose("model_level", "y", "x").values,
-        dtype=np.float64,
+    p_ml = _orient_3d(
+        np.asarray(
+            ml_sub["pressure"].transpose("model_level", "y", "x").values,
+            dtype=np.float64,
+        )
     )
     # dynamical.org temperatures are in degrees Celsius; convert to Kelvin.
-    t_ml_raw = np.asarray(
-        ml_sub["temperature"].transpose("model_level", "y", "x").values,
-        dtype=np.float64,
+    t_ml_raw = _orient_3d(
+        np.asarray(
+            ml_sub["temperature"].transpose("model_level", "y", "x").values,
+            dtype=np.float64,
+        )
     )
     t_ml = t_ml_raw + 273.15 if np.nanmean(t_ml_raw) < 150.0 else t_ml_raw
-    u_ml = np.nan_to_num(
-        np.asarray(ml_sub["wind_u"].transpose("model_level", "y", "x").values),
-        nan=0.0,
+    u_ml = _orient_3d(
+        np.nan_to_num(
+            np.asarray(
+                ml_sub["wind_u"].transpose("model_level", "y", "x").values
+            ),
+            nan=0.0,
+        )
     )
-    v_ml = np.nan_to_num(
-        np.asarray(ml_sub["wind_v"].transpose("model_level", "y", "x").values),
-        nan=0.0,
+    v_ml = _orient_3d(
+        np.nan_to_num(
+            np.asarray(
+                ml_sub["wind_v"].transpose("model_level", "y", "x").values
+            ),
+            nan=0.0,
+        )
     )
     qv_ml = (
-        np.clip(
-            np.nan_to_num(
-                np.asarray(
-                    ml_sub["specific_humidity"]
-                    .transpose("model_level", "y", "x")
-                    .values
+        _orient_3d(
+            np.clip(
+                np.nan_to_num(
+                    np.asarray(
+                        ml_sub["specific_humidity"]
+                        .transpose("model_level", "y", "x")
+                        .values
+                    ),
+                    nan=0.0,
                 ),
-                nan=0.0,
-            ),
-            0.0,
-            0.05,
+                0.0,
+                0.05,
+            )
         )
         if "specific_humidity" in ml_sub
         else np.zeros_like(t_ml)
     )
     qc_ml = (
-        np.clip(
-            np.nan_to_num(
-                np.asarray(
-                    ml_sub["cloud_mixing_ratio"]
-                    .transpose("model_level", "y", "x")
-                    .values
+        _orient_3d(
+            np.clip(
+                np.nan_to_num(
+                    np.asarray(
+                        ml_sub["cloud_mixing_ratio"]
+                        .transpose("model_level", "y", "x")
+                        .values
+                    ),
+                    nan=0.0,
                 ),
-                nan=0.0,
-            ),
-            0.0,
-            0.02,
+                0.0,
+                0.02,
+            )
         )
         if "cloud_mixing_ratio" in ml_sub
         else np.zeros_like(t_ml)
     )
     qr_ml = (
-        np.clip(
-            np.nan_to_num(
-                np.asarray(
-                    ml_sub["rain_mixing_ratio"]
-                    .transpose("model_level", "y", "x")
-                    .values
+        _orient_3d(
+            np.clip(
+                np.nan_to_num(
+                    np.asarray(
+                        ml_sub["rain_mixing_ratio"]
+                        .transpose("model_level", "y", "x")
+                        .values
+                    ),
+                    nan=0.0,
                 ),
-                nan=0.0,
-            ),
-            0.0,
-            0.02,
+                0.0,
+                0.02,
+            )
         )
         if "rain_mixing_ratio" in ml_sub
         else np.zeros_like(t_ml)
@@ -879,27 +952,33 @@ def _init_hrrr_from_dynamical(
         php[k + 1] = php[k] - dnw[k] * (alpha_full[k] * mu_full - alb[k] * mub)
 
     u_stag, v_stag = _stagger_horizontal(u_eta, v_eta)
-    lat_sub = lat_2d[ys, xs]
-    lon_sub = lon_2d[ys, xs]
+    y_sub = y_1d[ys][::-1] if flip_y else y_1d[ys]
+    x_sub = x_1d[xs]
+    yy_2d, xx_2d = np.meshgrid(y_sub, x_sub, indexing="ij")
+    lat_sub, lon_sub = _hrrr_xy_to_latlon(xx_2d, yy_2d)
     f_cor = 2.0 * OMEGA_EARTH * np.sin(np.deg2rad(lat_sub))
     msf = np.ones((ny, nx), dtype=np.float64)
 
-    # Optional verification frame at t_init + lead_hours
+    # Optional verification frame at t_init + lead_hours (reuses ml_idx)
     verify_ds = None
     t_ver_idx = min(len(times) - 1, t_idx + lead_hours)
     if lead_hours > 0 and t_ver_idx > t_idx:
         ver_ml = (
-            ds_ml[["pressure", "temperature", "wind_u", "wind_v"]]
-            .isel(time=t_ver_idx, y=ys, x=xs)
+            ds_ml[["pressure", "temperature"]]
+            .isel(time=t_ver_idx, model_level=ml_idx, y=ys, x=xs)
             .load()
         )
-        p_ver = np.asarray(
-            ver_ml["pressure"].transpose("model_level", "y", "x").values,
-            dtype=np.float64,
+        p_ver = _orient_3d(
+            np.asarray(
+                ver_ml["pressure"].transpose("model_level", "y", "x").values,
+                dtype=np.float64,
+            )
         )
-        t_ver_raw = np.asarray(
-            ver_ml["temperature"].transpose("model_level", "y", "x").values,
-            dtype=np.float64,
+        t_ver_raw = _orient_3d(
+            np.asarray(
+                ver_ml["temperature"].transpose("model_level", "y", "x").values,
+                dtype=np.float64,
+            )
         )
         t_ver = (
             t_ver_raw + 273.15 if np.nanmean(t_ver_raw) < 150.0 else t_ver_raw
@@ -992,24 +1071,41 @@ def _init_gfs_from_dynamical(
     ys = slice(y0, y0 + ny)
     xs = slice(x0, x0 + nx)
 
+    # Prune stratospheric pressure levels above p_top and subsample vertically
+    # BEFORE reading from the virtual Icechunk store to minimize cloud I/O.
+    all_plevs = np.asarray(ds_pl["pressure_level"].values, dtype=np.float64)
+    all_plevs_pa = (
+        all_plevs * 100.0 if np.max(all_plevs) < 2000.0 else all_plevs
+    )
+    keep_mask = all_plevs_pa >= 5_000.0
+    keep_idx = np.flatnonzero(keep_mask)
+    if len(keep_idx) == 0:
+        keep_idx = np.arange(len(all_plevs))
+    pl_idx = keep_idx[
+        np.unique(
+            np.linspace(
+                0,
+                len(keep_idx) - 1,
+                min(len(keep_idx), max(nz + 2, 8)),
+                dtype=int,
+            )
+        )
+    ]
+
     sfc_sub = (
         ds_sfc[["pressure_surface", "geopotential_height_surface"]]
         .isel(time=t_idx, latitude=ys, longitude=xs)
         .load()
     )
-    pl_vars = [
-        v
-        for v in (
-            "temperature",
-            "wind_u",
-            "wind_v",
-            "specific_humidity",
-            "cloud_mixing_ratio",
-            "rain_mixing_ratio",
-        )
-        if v in ds_pl
-    ]
-    pl_sub = ds_pl[pl_vars].isel(time=t_idx, latitude=ys, longitude=xs).load()
+    want_pl = ["temperature", "wind_u", "wind_v"]
+    if physics == "kessler":
+        want_pl.append("specific_humidity")
+    pl_vars = [v for v in want_pl if v in ds_pl]
+    pl_sub = (
+        ds_pl[pl_vars]
+        .isel(time=t_idx, pressure_level=pl_idx, latitude=ys, longitude=xs)
+        .load()
+    )
 
     lat_sub = lats[ys]
     lon_sub = lons[xs]
@@ -1037,8 +1133,7 @@ def _init_gfs_from_dynamical(
         )
     )
 
-    plevs_hpa = np.asarray(ds_pl["pressure_level"].values, dtype=np.float64)
-    plevs_pa = plevs_hpa * 100.0 if np.max(plevs_hpa) < 2000.0 else plevs_hpa
+    plevs_pa = all_plevs_pa[pl_idx]
     p_src = np.broadcast_to(plevs_pa[:, None, None], (len(plevs_pa), ny, nx))
 
     t_raw = _orient_3d(
