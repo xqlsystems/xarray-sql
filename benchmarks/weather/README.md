@@ -1,5 +1,7 @@
 # Numerical weather prediction in SQL
 
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/xqlsystems/xarray-sql/blob/main/benchmarks/weather/wrf_sql_colab.ipynb)
+
 This directory builds a 3D nonhydrostatic compressible atmospheric forecast
 and a differentiable 4D-Var data assimilation loop in plain SQL over
 [Xarray](https://xarray.dev/) Datasets registered through
