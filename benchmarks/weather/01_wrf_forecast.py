@@ -42,6 +42,7 @@ from __future__ import annotations
 import pathlib
 
 import numpy as np
+import xarray as xr
 from _woof_kernel import woof_kernel_factory
 from _wx_bench import Report, assert_close, cli, hosts
 from _wx_hosts import AcceleratedHost
@@ -56,7 +57,7 @@ from _wx_init import (
 from wrf_sql import run_sql_rk3_step
 
 
-def build_initial_state(args) -> tuple[WrfTables, object | None]:
+def build_initial_state(args) -> tuple[WrfTables, xr.Dataset | None]:
     """Initialize WRF-ARW tables from an idealized case or dynamical.org."""
     if args.init == "bubble":
         dt = 4.0 if args.dt is None else args.dt

@@ -96,10 +96,10 @@ class DataFusion(Host):
     def query(self, sql):
         return self.ctx.sql(sql).to_arrow_table()
 
-    def query_all(self, sqls):
+    def query_all(self, sqls: Sequence[str]) -> list[pa.Table]:
         return [df.to_arrow_table() for df in xql.ad.sql_all(self.ctx, sqls)]
 
-    def operators(self, sql):
+    def operators(self, sql: str) -> int:
         plan = self.ctx.sql(sql).execution_plan().display_indent()
         return len(plan.splitlines())
 
@@ -384,11 +384,11 @@ class AcceleratedHost(Host):
 
     def query_all(self, sqls: Sequence[str]) -> list[pa.Table]:
         self._sync_handles_to_sql()
-        return self.reference.query_all(sqls)
+        return list(self.reference.query_all(sqls))
 
     def operators(self, sql: str) -> int:
         self._sync_handles_to_sql()
-        return self.reference.operators(sql)
+        return int(self.reference.operators(sql))
 
     def compile_step(
         self,
