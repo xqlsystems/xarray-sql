@@ -188,9 +188,9 @@ WITH cell_state AS (
   SELECT
     m.k, m.j, m.i,
     (bc.mub + sc.mup) AS mu,
-    (-vm.dnw) AS d_eta,
+    (0.0 - vm.dnw) AS d_eta,
     (w_hi.php + bw_hi.phb - w_lo.php - bw_lo.phb)
-      / ((bc.mub + sc.mup) * (-vm.dnw)) AS alpha,
+      / ((bc.mub + sc.mup) * (0.0 - vm.dnw)) AS alpha,
     (bm.thb + m.thp) * (1.0 + 1.61 * m.qv) AS theta_m,
     0.5 * (w_lo.php + bw_lo.phb + w_hi.php + bw_hi.phb) AS phi_mid
   FROM {mass_tbl} m
