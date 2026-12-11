@@ -155,6 +155,28 @@ def test_polars_lazyframe_chunked_round_trip(source):
     xr.testing.assert_allclose(eager, source)
 
 
+def test_chunked_result_with_repeated_template_coords(source):
+    pl = pytest.importorskip("polars")
+
+    desc = source.isel(lat=slice(None, None, -1))
+    repeated = desc.isel(lat=[0, 0, 1, 2, 3, 4, 5])
+    flat = pl.from_pandas(desc.to_dataframe().reset_index()).lazy()
+    out = xql.to_dataset(flat, template=repeated, chunks={"time": 20})
+    xr.testing.assert_allclose(out.compute(), desc)
+
+
+def test_chunked_result_takes_direction_from_partial_template(source):
+    pl = pytest.importorskip("polars")
+
+    # The template lacks lat = -25 and 25 (the ends of the source).
+    partial = source.isel(lat=[4, 3, 2, 1])
+    flat = pl.from_pandas(source.to_dataframe().reset_index()).lazy()
+    out = xql.to_dataset(flat, template=partial, chunks={"time": 20})
+    xr.testing.assert_allclose(
+        out.compute(), source.isel(lat=slice(None, None, -1))
+    )
+
+
 def test_polars_eager_frame_is_reexecutable(source):
     pl = pytest.importorskip("polars")
 
