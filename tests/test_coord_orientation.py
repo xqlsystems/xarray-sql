@@ -107,6 +107,20 @@ def test_unfiltered_registered_scan_follows_explicit_template(grid, north_up):
     np.testing.assert_array_equal(filtered.lat.values, north_up.lat.values)
 
 
+def test_multi_registered_unfiltered_scan_matches_filtered(north_up, grid):
+    ctx = XarrayContext()
+    ctx.from_dataset("w", north_up, chunks={"time": 5})
+    ctx.from_dataset("other", grid)
+    whole = ctx.sql("SELECT time, lat, lon, temp FROM w").to_dataset(
+        dims=["time", "lat", "lon"], chunks=None
+    )
+    filtered = ctx.sql(
+        "SELECT time, lat, lon, temp FROM w WHERE lon > 0"
+    ).to_dataset(dims=["time", "lat", "lon"], chunks=None)
+    xr.testing.assert_identical(whole.compute(), filtered.compute())
+    assert (np.diff(whole.lat.values) > 0).all()
+
+
 def test_non_monotonic_template_gives_ascending(grid):
     shuffled = grid.isel(lat=[3, 0, 7, 1, 6, 2, 5, 4])
     out = xql.to_dataset(_duckdb(grid).sql(GROUP_BY), template=shuffled)

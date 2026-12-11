@@ -765,8 +765,8 @@ def _maybe_template_coords(
 
     Coord values come from the **scanned** registered Dataset, so the fast
     path stays correct when ``template`` differs from the query's source.
-    They are always ordered via ``_ordered_like`` using ``template`` when
-    given, else the scanned Dataset (sorted, NaN last).
+    They are always ordered via ``_ordered_like`` using the resolved
+    ``template`` (sorted, NaN last).
     """
     if not templates:
         return None
@@ -777,8 +777,7 @@ def _maybe_template_coords(
     if not all(d in source.coords for d in dimension_columns):
         return None
     coords = {d: np.asarray(source.coords[d].values) for d in dimension_columns}
-    order_template = source if template is None else template
-    return {d: _ordered_like(v, order_template, d) for d, v in coords.items()}
+    return {d: _ordered_like(v, template, d) for d, v in coords.items()}
 
 
 _ONE_PASS_BYTES = 64 * 2**20
