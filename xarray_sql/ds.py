@@ -860,12 +860,22 @@ def _ordered_like(
             and np.issubdtype(template_coord.dtype, np.timedelta64)
             and present.dtype.kind in ("U", "S", "O")
         ):
-            ordered_present = present[np.argsort(pd.to_timedelta(present))]
+            keys = pd.to_timedelta(present)
+            key_missing = pd.isna(keys)
+            if key_missing.any():
+                extra_missing = present[key_missing]
+                present = present[~key_missing]
+                keys = keys[~key_missing]
+                missing_vals = np.concatenate([values[missing], extra_missing])
+            else:
+                missing_vals = values[missing]
+            ordered_present = present[np.argsort(keys)]
         else:
+            missing_vals = values[missing]
             ordered_present = np.sort(present)
     except (TypeError, ValueError):
-        return values
-    ordered: np.ndarray = np.concatenate([ordered_present, values[missing]])
+        return cast(np.ndarray, np.concatenate([present, values[missing]]))
+    ordered: np.ndarray = np.concatenate([ordered_present, missing_vals])
     if template_coord is None:
         return ordered
     if (
@@ -879,7 +889,7 @@ def _ordered_like(
     ):
         return ordered
     return cast(
-        np.ndarray, np.concatenate([ordered_present[::-1], values[missing]])
+        np.ndarray, np.concatenate([ordered_present[::-1], missing_vals])
     )
 
 
