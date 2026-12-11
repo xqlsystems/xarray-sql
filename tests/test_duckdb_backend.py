@@ -416,7 +416,7 @@ def test_cftime_dataset_aggregates_under_projection():
 
 def test_null_dimension_value_round_trips_positionally():
     # A NULL in a result's dim column must reject the affine fast path
-    # and fall back to positional scatter.
+    # and fall back to positional scatter; it sorts last.
     table = pa.table(
         {
             "lat": pa.array([0.0, None, 1.0, 3.0], type=pa.float64()),
@@ -424,4 +424,5 @@ def test_null_dimension_value_round_trips_positionally():
         }
     )
     out = xql.to_dataset(table, dims=["lat"])
-    np.testing.assert_allclose(out["v"].values, [10.0, 99.0, 11.0, 13.0])
+    np.testing.assert_allclose(out["lat"].values, [0.0, 1.0, 3.0, np.nan])
+    np.testing.assert_allclose(out["v"].values, [10.0, 11.0, 13.0, 99.0])
