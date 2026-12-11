@@ -180,6 +180,7 @@ rel = con.sql('''
   GROUP BY level
   ORDER BY level DESC
 ''')
+# level keeps ds's sort direction. ORDER BY only sorts SQL rows, not dims.
 xql.to_dataset(rel, template=ds, dims=['level'])
 ```
 
