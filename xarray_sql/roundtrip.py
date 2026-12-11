@@ -261,10 +261,11 @@ def to_dataset(
         ``ORDER BY`` never changes a dimension's order.
 
         With ``sparsity="result"``, only the sort direction comes from
-        ``template``, unless ``coords="template"`` is passed, which uses
-        the template's coordinates verbatim. With ``sparsity="template"``,
-        the result reindexes to the template's exact coordinates. For any
-        other order, call ``out.reindex_like(template)`` or ``.isel(...)``.
+        ``template``, unless ``coords="template"`` is passed on a lazy
+        path, which reuses the template's coordinates verbatim. With
+        ``sparsity="template"``, the result reindexes to the template's
+        exact coordinates. For any other order, call
+        ``out.reindex_like(template)`` or ``.isel(...)``.
     Returns:
         An ``xr.Dataset`` with ``dims`` as dimensions and the remaining
         result columns as data variables: lazily indexed by default

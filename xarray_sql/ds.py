@@ -765,8 +765,8 @@ def _maybe_template_coords(
 
     Coord values come from the **scanned** registered Dataset, so the fast
     path stays correct when ``template`` differs from the query's source.
-    They are always ordered via ``_ordered_like`` using the resolved
-    ``template`` (sorted, NaN last).
+    They are always ordered using the resolved ``template`` (sorted,
+    missing values last).
     """
     if not templates:
         return None
@@ -911,8 +911,8 @@ def _build_lazy_scan(
     template) or from per-dim distinct queries through the handle; over a
     registered pushdown table the engine projects to that single coordinate
     column, so discovery reads coordinate values only (no data-variable I/O).
-    Discovered values are sorted in ``template``'s direction (see
-    ``_ordered_like``), ascending without one.
+    Discovered values are sorted in ``template``'s direction, or ascending
+    without one.
     """
     if coord_arrays is None:
         coord_arrays = {}
