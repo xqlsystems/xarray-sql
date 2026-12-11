@@ -190,3 +190,12 @@ def test_nullable_string_coord_sorts_with_null_last():
     desc = xql.to_dataset(table, template=template)
     assert list(desc.city.values) == ["b", "a", None]
     np.testing.assert_array_equal(desc.v.values, [2, 1, 99])
+
+
+def test_text_timedelta_coord_sorts_chronologically():
+    td = pd.to_timedelta(["1h", "6h", "24h"])
+    template = xr.Dataset(coords={"lead": td})
+    table = pa.table({"lead": ["21600s", "3600s", "86400s"], "v": [6, 1, 24]})
+    out = xql.to_dataset(table, template=template)
+    np.testing.assert_array_equal(out.lead.values, td.values)
+    np.testing.assert_array_equal(out.v.values, [1, 6, 24])

@@ -845,20 +845,29 @@ def _ordered_like(
     Unorderable values like DuckDB ``DateOffset`` intervals keep
     first-appearance order.
     """
+    template_coord = (
+        template.coords[dim].values
+        if template is not None
+        and dim in template.coords
+        and template.coords[dim].ndim == 1
+        else None
+    )
     missing = pd.isna(values)
     present = values[~missing]
     try:
-        ordered_present = np.sort(present)
-    except TypeError:
+        if (
+            template_coord is not None
+            and np.issubdtype(template_coord.dtype, np.timedelta64)
+            and present.dtype.kind in ("U", "S", "O")
+        ):
+            ordered_present = present[np.argsort(pd.to_timedelta(present))]
+        else:
+            ordered_present = np.sort(present)
+    except (TypeError, ValueError):
         return values
     ordered: np.ndarray = np.concatenate([ordered_present, values[missing]])
-    if (
-        template is None
-        or dim not in template.coords
-        or template.coords[dim].ndim != 1
-    ):
+    if template_coord is None:
         return ordered
-    template_coord = template.coords[dim].values
     if (
         template_coord.dtype == np.float16
     ):  # pandas indexes do not support float16
