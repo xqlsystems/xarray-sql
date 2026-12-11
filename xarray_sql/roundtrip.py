@@ -196,8 +196,9 @@ def to_dataset(
             be given.
         template: The source Dataset registered with the engine. Recovers
             metadata the tabular pivot strips (attrs, encoding, non-dim
-            coordinates, dim-coord dtype) and provides the ``dims``
-            default.
+            coordinates, dim-coord dtype), provides the ``dims``
+            default, and sets each dimension's coordinate order (see
+            the note below).
         sparsity: ``"result"`` (default) keeps only dim values present in
             the result. ``"template"`` reindexes to the template's full
             coord ranges, filling absent cells with ``fill_value``.
@@ -251,6 +252,18 @@ def to_dataset(
             to the system temp dir; a path spills into that directory.
             The file is removed when the returned Dataset is garbage
             collected. Requires Polars; only valid with ``chunks=``.
+
+    Note:
+        Each dimension sorts descending if ``template`` has a 1D monotonic
+        decreasing coordinate for it, else ascending. Missing values
+        (``NaN``, ``NaT``, SQL ``NULL``) sort last. This rule holds across
+        all engines, ``chunks=`` settings, and result sizes, so SQL
+        ``ORDER BY`` never changes a dimension's order.
+
+        With ``sparsity="result"``, only the sort direction comes from
+        ``template``. With ``sparsity="template"``, the result reindexes
+        to the template's exact coordinates. For any other order, call
+        ``out.reindex_like(template)`` or ``.isel(...)``.
     Returns:
         An ``xr.Dataset`` with ``dims`` as dimensions and the remaining
         result columns as data variables: lazily indexed by default
@@ -321,7 +334,9 @@ def to_dataset(
         _check_dense_size(
             batches, dims, field_names, field_types, max_result_bytes
         )
-    ds = _dataset_from_batches(batches, dims, field_names, field_types)
+    ds = _dataset_from_batches(
+        batches, dims, field_names, field_types, template
+    )
     return _finish_dataset(
         ds, dims, template, sparsity, fill_value, None, field_types
     )
@@ -435,9 +450,13 @@ def _to_dataset_lazy(
         # small result is cheaper to read once than to discover lazily.
         batches = None
         if coord_arrays is None:
-            batches, coord_arrays = _read_or_discover(handle, field_names, dims)
+            batches, coord_arrays = _read_or_discover(
+                handle, field_names, dims, template
+            )
         if batches is not None:
-            ds = _dataset_from_batches(batches, dims, field_names, field_types)
+            ds = _dataset_from_batches(
+                batches, dims, field_names, field_types, template
+            )
         else:
             ds = _build_lazy_scan(
                 handle,
@@ -445,6 +464,7 @@ def _to_dataset_lazy(
                 field_names,
                 field_types,
                 coord_arrays=coord_arrays,
+                template=template,
             )
         return _finish_dataset(
             ds, dims, template, sparsity, fill_value, None, field_types
@@ -455,7 +475,9 @@ def _to_dataset_lazy(
         # "inherit" with no chunked source dimension to inherit from:
         # eager is the right execution, exactly as on the wrapper path.
         batches = handle.fetch({}, field_names)
-        ds = _dataset_from_batches(batches, dims, field_names, field_types)
+        ds = _dataset_from_batches(
+            batches, dims, field_names, field_types, template
+        )
         return _finish_dataset(
             ds, dims, template, sparsity, fill_value, None, field_types
         )
@@ -473,7 +495,12 @@ def _to_dataset_lazy(
             "or a DataFusion context."
         )
     ds = _build_lazy_scan(
-        handle, dims, field_names, field_types, coord_arrays=coord_arrays
+        handle,
+        dims,
+        field_names,
+        field_types,
+        coord_arrays=coord_arrays,
+        template=template,
     )
     return _finish_dataset(
         ds, dims, template, sparsity, fill_value, resolved, field_types

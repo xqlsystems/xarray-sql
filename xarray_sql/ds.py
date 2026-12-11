@@ -635,6 +635,7 @@ def _dataset_from_batches(
     dimension_columns: list[str],
     field_names: list[str],
     field_types: dict[str, Any],
+    template: xr.Dataset | None = None,
 ) -> xr.Dataset:
     """Build a dense in-memory Dataset from Arrow ``RecordBatch`` es.
 
@@ -663,12 +664,11 @@ def _dataset_from_batches(
             ]
         )
         dim_cols[d] = vals
-        # Preserve the order coordinate values first appear in the result so an
-        # ORDER BY direction (e.g. ``ORDER BY level DESC``) carries through to
-        # the Dataset dimension instead of being force-sorted ascending.
-        # pd.unique keeps first-appearance order; the scatter below argsorts
-        # internally, so arbitrarily-ordered coordinates are placed correctly.
         coord_arrays[d] = np.asarray(pd.unique(vals))
+    # The scatter below places values for any coordinate order.
+    coord_arrays = {
+        d: _ordered_like(v, template, d) for d, v in coord_arrays.items()
+    }
     shape = tuple(len(coord_arrays[d]) for d in dimension_columns)
     total_rows = sum(b.num_rows for b in batches)
 
@@ -753,6 +753,7 @@ def _maybe_template_coords(
     templates: dict[str, xr.Dataset] | None,
     dimension_columns: list[str],
     inner_df: Any,
+    template: xr.Dataset | None = None,
 ) -> dict[str, np.ndarray] | None:
     """Use the scanned table's registered coord arrays directly when safe.
 
@@ -760,14 +761,12 @@ def _maybe_template_coords(
     scanned table iff the query is an unfiltered scan over that single
     table and the registered Dataset carries all requested dims. Returns
     ``None`` otherwise so the caller falls back to per-dim discovery.
-    Skipping discovery avoids one full plan execution per dim and
-    preserves the source's coordinate order.
+    Skipping discovery avoids one full plan execution per dim.
 
-    Coord values come from the **scanned** registered Dataset, not from
-    any user-supplied ``template=`` (which is for metadata recovery
-    only). That keeps the fast path correct when a user with multiple
-    registered Datasets passes a metadata template that differs from
-    the query's source.
+    Coord values come from the **scanned** registered Dataset, so the fast
+    path stays correct when ``template`` differs from the query's source.
+    They are always ordered via ``_ordered_like`` using ``template`` when
+    given, else the scanned Dataset (sorted, NaN last).
     """
     if not templates:
         return None
@@ -777,7 +776,9 @@ def _maybe_template_coords(
     source = templates[table]
     if not all(d in source.coords for d in dimension_columns):
         return None
-    return {d: np.asarray(source.coords[d].values) for d in dimension_columns}
+    coords = {d: np.asarray(source.coords[d].values) for d in dimension_columns}
+    order_template = source if template is None else template
+    return {d: _ordered_like(v, order_template, d) for d, v in coords.items()}
 
 
 _ONE_PASS_BYTES = 64 * 2**20
@@ -786,7 +787,10 @@ read in a single pass instead."""
 
 
 def _read_or_discover(
-    handle: LazyResultHandle, columns: list[str], dimension_columns: list[str]
+    handle: LazyResultHandle,
+    columns: list[str],
+    dimension_columns: list[str],
+    template: xr.Dataset | None = None,
 ) -> tuple[list[pa.RecordBatch] | None, dict[str, np.ndarray] | None]:
     """Execute the query once: the whole result if small, else its coordinates.
 
@@ -825,11 +829,50 @@ def _read_or_discover(
     if distinct is None:
         return batches, None
     return None, {
-        # Sorted, as from ``distinct``, so positional slices map onto
-        # contiguous value ranges.
-        d: np.sort(distinct[d].to_numpy(zero_copy_only=False))
+        d: _ordered_like(
+            distinct[d].to_numpy(zero_copy_only=False), template, d
+        )
         for d in dimension_columns
     }
+
+
+def _ordered_like(
+    values: np.ndarray, template: xr.Dataset | None, dim: str
+) -> np.ndarray:
+    """Return distinct ``values`` sorted in ``template``'s direction for ``dim``.
+
+    Sorts descending when ``template.coords[dim]`` is 1D and monotonic
+    decreasing, else ascending. Missing values sort last in both directions.
+    Unorderable values like DuckDB ``DateOffset`` intervals keep
+    first-appearance order.
+    """
+    missing = pd.isna(values)
+    present = values[~missing]
+    try:
+        ordered_present = np.sort(present)
+    except TypeError:
+        return values
+    ordered: np.ndarray = np.concatenate([ordered_present, values[missing]])
+    if (
+        template is None
+        or dim not in template.coords
+        or template.coords[dim].ndim != 1
+    ):
+        return ordered
+    template_coord = template.coords[dim].values
+    if (
+        template_coord.dtype == np.float16
+    ):  # pandas indexes do not support float16
+        template_coord = template_coord.astype(np.float32)
+    template_index = pd.Index(template_coord).dropna()
+    if (
+        template_index.is_monotonic_increasing
+        or not template_index.is_monotonic_decreasing
+    ):
+        return ordered
+    return cast(
+        np.ndarray, np.concatenate([ordered_present[::-1], values[missing]])
+    )
 
 
 def _build_lazy_scan(
@@ -838,6 +881,7 @@ def _build_lazy_scan(
     field_names: list[str],
     field_types: dict[str, Any],
     coord_arrays: dict[str, np.ndarray] | None = None,
+    template: xr.Dataset | None = None,
 ) -> xr.Dataset:
     """Build a lazy Dataset whose data vars are [SQLBackendArray][xarray_sql.ds.SQLBackendArray].
 
@@ -849,13 +893,13 @@ def _build_lazy_scan(
     template) or from per-dim distinct queries through the handle; over a
     registered pushdown table the engine projects to that single coordinate
     column, so discovery reads coordinate values only (no data-variable I/O).
+    Discovered values are sorted in ``template``'s direction (see
+    ``_ordered_like``), ascending without one.
     """
     if coord_arrays is None:
         coord_arrays = {}
         for d in dimension_columns:
-            # ``distinct`` returns engine order; sort ascending so
-            # positional slices map onto contiguous value ranges.
-            coord_arrays[d] = np.sort(handle.distinct(d))
+            coord_arrays[d] = _ordered_like(handle.distinct(d), template, d)
     shape = tuple(len(coord_arrays[d]) for d in dimension_columns)
 
     data_vars: dict[str, xr.Variable] = {}
@@ -983,16 +1027,16 @@ def _result_to_xarray(
 
     handle = DataFusionHandle(inner_df)
     coord_arrays = _maybe_template_coords(
-        templates, dimension_columns, inner_df
+        templates, dimension_columns, inner_df, template
     )
     batches = None
     if chunks is None and coord_arrays is None:
         batches, coord_arrays = _read_or_discover(
-            handle, field_names, dimension_columns
+            handle, field_names, dimension_columns, template
         )
     if batches is not None:
         ds = _dataset_from_batches(
-            batches, dimension_columns, field_names, field_types
+            batches, dimension_columns, field_names, field_types, template
         )
     else:
         ds = _build_lazy_scan(
@@ -1001,6 +1045,7 @@ def _result_to_xarray(
             field_names,
             field_types,
             coord_arrays=coord_arrays,
+            template=template,
         )
     return _finish_dataset(
         ds,
@@ -1114,10 +1159,12 @@ class XarrayDataFrame:
                 survives, or when several registered Datasets imply different
                 dims (pass ``dims`` explicitly then).
             template: Source to recover metadata (attrs, encoding, non-dim
-                coordinates, dim-coord dtype) from. Either an ``xr.Dataset``
-                used directly, or the name of a registered table (e.g.
-                ``"era5.surface"``) whose Dataset is looked up. When ``None``
-                and exactly one Dataset is registered, that one is used.
+                coordinates, dim-coord dtype) and each dimension's
+                coordinate order from (see ``xarray_sql.to_dataset``).
+                Either an ``xr.Dataset`` used directly, or the name of a
+                registered table (e.g. ``"era5.surface"``) whose Dataset
+                is looked up. When ``None`` and exactly one Dataset is
+                registered, that one is used.
             sparsity: ``"result"`` (default) keeps only dim values
                 present in the result. ``"template"`` reindexes to the
                 template's full coord ranges, filling absent cells with
