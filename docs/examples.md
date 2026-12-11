@@ -178,9 +178,7 @@ rel = con.sql('''
   WHERE time BETWEEN TIMESTAMP '2020-01-01'
                  AND TIMESTAMP '2020-01-01 05:00:00'
   GROUP BY level
-  ORDER BY level DESC
 ''')
-# level keeps ds's sort direction. ORDER BY only sorts SQL rows, not dims.
 xql.to_dataset(rel, template=ds, dims=['level'])
 ```
 
