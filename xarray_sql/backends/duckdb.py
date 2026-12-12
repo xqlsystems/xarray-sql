@@ -48,22 +48,46 @@ def _quote(identifier: str) -> str:
     return f'"{escaped}"'
 
 
-def _is_in_memory(con: duckdb.DuckDBPyConnection) -> bool:
-    """Whether every database attached to *con* is memory-backed.
+def _mirror_catalog(con: duckdb.DuckDBPyConnection) -> str | None:
+    """Return the catalog to create the schema mirror in, or ``None``.
 
+    Only a memory-backed database can safely hold the mirror:
     ``con.register`` binds a Python object to the connection only for
-    its lifetime — never to the catalog on disk. A view created over
-    that binding is ordinary catalog DDL, so on a file-backed database
-    it persists after the flat table it selects from is gone, and a
-    later connection resolves it into "Table ... does not exist".
-    In-memory databases have nothing to outlive, so mirroring there is
-    safe.
+    its lifetime, never to the catalog on disk. A view created over that
+    binding is ordinary catalog DDL, so on a file-backed database it
+    persists after the flat table it selects from is gone, and a later
+    connection resolves it into "Table ... does not exist". A
+    memory-backed database has nothing to outlive.
+
+    The returned name is *con*'s current database when it is a writable,
+    memory-backed DuckDB catalog (``type == 'duckdb'``, ``path IS NULL``,
+    and not read-only). Requiring ``type == 'duckdb'`` also guards
+    against remote or extension-backed catalogs that report no local
+    file path. The caller qualifies the mirror's DDL with the returned
+    name, so the views land there even when a non-default
+    ``search_path`` would resolve an unqualified schema name into an
+    attached database. ``None`` means the current database is
+    file-backed, remote, read-only, or could not be inspected.
     """
     try:
-        rows = con.execute("PRAGMA database_list").fetchall()
+        row = con.execute(
+            "SELECT database_name, path, type, readonly "
+            "FROM duckdb_databases() "
+            "WHERE database_name = current_database()"
+        ).fetchone()
     except Exception:  # noqa: BLE001 — conservative: assume persistent
-        return False
-    return all(path is None for _, _, path in rows)
+        return None
+    if row is None:
+        return None
+    database_name, path, db_type, readonly = row
+    if (
+        not isinstance(database_name, str)
+        or path is not None
+        or db_type != "duckdb"
+        or readonly
+    ):
+        return None
+    return database_name
 
 
 def _mirror_as_schema(
@@ -77,7 +101,8 @@ def _mirror_as_schema(
     *tables* maps each group's table name to the flat name it was
     registered under.
     """
-    if not _is_in_memory(con):
+    catalog = _mirror_catalog(con)
+    if catalog is None:
         warnings.warn(
             f"Registered the dimension groups of {name!r} as "
             f"{', '.join(sorted(tables.values()))}, but skipped mirroring "
@@ -92,13 +117,16 @@ def _mirror_as_schema(
         )
         return
     try:
-        con.execute(f"CREATE SCHEMA IF NOT EXISTS {_quote(name)}")
+        con.execute(
+            f"CREATE SCHEMA IF NOT EXISTS {_quote(catalog)}.{_quote(name)}"
+        )
         existing = {
             row[0]
             for row in con.execute(
                 "SELECT table_name FROM duckdb_tables() "
-                "WHERE schema_name = ? AND NOT internal",
-                [name],
+                "WHERE schema_name = ? AND database_name = ? "
+                "AND NOT internal",
+                [name, catalog],
             ).fetchall()
         }
         conflicts = set(tables) & existing
@@ -110,7 +138,8 @@ def _mirror_as_schema(
             )
         for group, flat in tables.items():
             con.execute(
-                f"CREATE OR REPLACE VIEW {_quote(name)}.{_quote(group)} "
+                f"CREATE OR REPLACE VIEW "
+                f"{_quote(catalog)}.{_quote(name)}.{_quote(group)} "
                 f"AS SELECT * FROM {_quote(flat)}"
             )
     except Exception as exc:  # noqa: BLE001 — degrade, don't fail the register

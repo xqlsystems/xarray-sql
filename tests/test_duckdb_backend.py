@@ -191,6 +191,98 @@ def test_register_splits_mixed_dimension_variables(ds):
     assert n_surface == 5 * 6
 
 
+@pytest.fixture
+def cube_ds() -> xr.Dataset:
+    return xr.Dataset(
+        {
+            "clay": (["depth", "y", "x"], np.arange(8.0).reshape(2, 2, 2)),
+            "clay_data_top": (["y", "x"], np.zeros((2, 2))),
+        },
+        coords={"depth": [0.0, 5.0], "y": [2.0, 1.0], "x": [10.0, 20.0]},
+    )
+
+
+CUBE_NAMES = {("depth", "y", "x"): "cube3d", ("y", "x"): "meta2d"}
+
+
+def test_attached_file_database_keeps_dotted_views(cube_ds, tmp_path):
+    # ``ATTACH`` adds a file-backed database, but the mirror is created
+    # in the current (memory) database, which the views safely outlive.
+    con = duckdb.connect()
+    con.execute(f"ATTACH '{tmp_path / 'ext.duckdb'}' AS ext")
+    xql.register(con, "cube", cube_ds, table_names=CUBE_NAMES)
+
+    assert con.sql("SELECT COUNT(*) FROM cube.cube3d").fetchone()[0] == 8
+    assert con.sql("SELECT COUNT(*) FROM cube.meta2d").fetchone()[0] == 4
+
+
+def test_attached_database_schema_does_not_block_the_mirror(cube_ds, tmp_path):
+    # The conflict check runs against the current database only: a
+    # same-named schema and table in an attached database is not a
+    # collision with the mirror being created beside it.
+    path = tmp_path / "ext.duckdb"
+    ext = duckdb.connect(str(path))
+    ext.execute("CREATE SCHEMA cube")
+    ext.execute("CREATE TABLE cube.cube3d AS SELECT 1 AS mine")
+    ext.close()
+
+    con = duckdb.connect()
+    con.execute(f"ATTACH '{path}' AS ext")
+    xql.register(con, "cube", cube_ds, table_names=CUBE_NAMES)
+
+    assert con.sql("SELECT COUNT(*) FROM cube.cube3d").fetchone()[0] == 8
+    assert con.sql("SELECT * FROM ext.cube.cube3d").fetchall() == [(1,)]
+
+
+def test_search_path_cannot_redirect_the_mirror(cube_ds, tmp_path):
+    # A mixed search path keeps `current_database()` on memory while
+    # resolving an unqualified `cube` schema to the attached catalog.
+    # The mirror must still be created in the current database only.
+    path = tmp_path / "ext.duckdb"
+    ext = duckdb.connect(str(path))
+    ext.execute("CREATE SCHEMA cube")
+    ext.close()
+
+    con = duckdb.connect()
+    con.execute(f"ATTACH '{path}' AS ext")
+    con.execute("SET search_path='main,ext.cube'")
+    assert con.sql("SELECT current_database()").fetchone()[0] == "memory"
+
+    xql.register(con, "cube", cube_ds, table_names=CUBE_NAMES)
+
+    assert con.sql("SELECT COUNT(*) FROM memory.cube.cube3d").fetchone()[0] == 8
+    mirrored = con.sql(
+        "SELECT database_name FROM duckdb_views() "
+        "WHERE view_name IN ('cube3d', 'meta2d') AND NOT internal"
+    ).fetchall()
+    assert {row[0] for row in mirrored} == {"memory"}
+
+    con.close()
+    reopened = duckdb.connect(str(path), read_only=True)
+    assert (
+        reopened.sql(
+            "SELECT view_name FROM duckdb_views() WHERE NOT internal"
+        ).fetchall()
+        == []
+    )
+    reopened.close()
+
+
+def test_use_of_attached_file_database_skips_dotted_views(cube_ds, tmp_path):
+    # After ``USE ext`` the mirror would land in the file-backed
+    # database, where the views would outlive the registered tables.
+    con = duckdb.connect()
+    con.execute(f"ATTACH '{tmp_path / 'ext.duckdb'}' AS ext")
+    con.execute("USE ext")
+
+    with pytest.warns(RuntimeWarning, match="file-backed connection"):
+        xql.register(con, "cube", cube_ds, table_names=CUBE_NAMES)
+
+    assert con.sql("SELECT COUNT(*) FROM cube_cube3d").fetchone()[0] == 8
+    with pytest.raises(duckdb.CatalogException):
+        con.sql("SELECT COUNT(*) FROM cube.cube3d").fetchall()
+
+
 def test_pushdown_dataset_rejects_mixed_dimension_variables(ds):
     mixed = ds.assign(surface=ds["temperature"].isel(time=0, drop=True))
     with pytest.raises(ValueError, match="dimensions must be equal"):
