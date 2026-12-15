@@ -2,13 +2,12 @@
 
 ``xql.to_dataset(result, chunks=...)`` re-executes the engine's query
 per accessed window. These tests verify the reconstruction is correct
-on Polars frames (DuckDB chunked reconstruction fails fast — see
-DuckDBHandle.supports_chunked — while its eager path works), that
-laziness is real, and that one-shot
-streams are rejected with a clear error.
+on Polars frames and DuckDB relations, that laziness is real, and
+that one-shot streams are rejected with a clear error.
 """
 
 import pickle
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -18,6 +17,7 @@ import xarray as xr
 
 import xarray_sql as xql
 from xarray_sql.backends.pyarrow import XarrayPushdownDataset
+from xarray_sql.lazyscan import DuckDBHandle
 
 
 @pytest.fixture
@@ -52,15 +52,13 @@ def registered(source):
     return con, reads
 
 
-def test_duckdb_chunked_fails_fast_with_guidance(source, registered):
+def test_duckdb_chunked_round_trip(source, registered):
     con, _ = registered
     rel = con.sql("SELECT * FROM t")
-    # Re-executing a DuckDB relation from dask worker threads
-    # intermittently deadlocks inside duckdb-python when the query
-    # scans a Python-backed table; the library refuses instead of
-    # hanging (see DuckDBHandle.supports_chunked).
-    with pytest.raises(NotImplementedError, match="Polars"):
-        xql.to_dataset(rel, template=source, chunks={"time": 10})
+    # Dask computes the windows on worker threads while the registered
+    # table's Arrow scan calls back into Python.
+    out = xql.to_dataset(rel, template=source, chunks={"time": 10})
+    xr.testing.assert_allclose(out.compute(), source)
 
 
 def test_duckdb_lazy_reads_only_the_accessed_window(source, registered):
@@ -447,20 +445,91 @@ def test_spill_requires_chunks(source, registered):
         xql.to_dataset(rel, template=source, spill=True)
 
 
-def test_duckdb_handle_runner_stopped_when_handle_dies(source, registered):
-    import gc
+def test_duckdb_chunked_two_relations_same_connection(source, registered):
+    # Two chunked Datasets backed by relations on the same DuckDB
+    # connection must serialize safely when dask evaluates both in one
+    # graph, rather than entering the connection from two engine threads.
+    con, _ = registered
+    ds1 = xql.to_dataset(
+        con.sql("SELECT time, lat, t2m FROM t"),
+        template=source,
+        chunks={"time": 10},
+    )
+    ds2 = xql.to_dataset(
+        con.sql("SELECT time, lat, t2m * 2.0 AS t2m2 FROM t"),
+        template=source,
+        chunks={"time": 10},
+    )
+    expected_merged = source.assign(t2m2=source.t2m * 2.0)
+    for _ in range(3):
+        xr.testing.assert_allclose(
+            (ds1.t2m + ds2.t2m2).compute(), source.t2m * 3.0
+        )
+        xr.testing.assert_allclose(
+            xr.merge([ds1, ds2]).compute(), expected_merged
+        )
 
-    from xarray_sql.lazyscan import DuckDBHandle
 
+def test_duckdb_stream_rejects_interleaved_call(source, registered):
     con, _ = registered
     handle = DuckDBHandle(con.sql("SELECT * FROM t"))
-    runner = handle._runner
-    del handle
-    gc.collect()
-    # A shut-down executor refuses new work — the observable contract
-    # that the handle's dedicated engine thread has been told to exit.
-    with pytest.raises(RuntimeError):
-        runner.submit(lambda: None)
+    other = DuckDBHandle(con.sql("SELECT * FROM t"))
+    gen = handle.stream(["time", "lat", "t2m"])
+    first = next(gen)
+    assert first.num_rows > 0
+    with pytest.raises(RuntimeError, match=r"stream\(\) is active"):
+        handle.fetch({}, ["time", "lat", "t2m"])
+    with pytest.raises(RuntimeError, match=r"stream\(\) is active"):
+        other.fetch({}, ["time", "lat", "t2m"])
+    gen.close()
+    batches = other.fetch({}, ["time", "lat", "t2m"])
+    assert (
+        sum(b.num_rows for b in batches)
+        == source.sizes["time"] * source.sizes["lat"]
+    )
+
+
+def test_duckdb_chunked_concurrent_with_cursor_to_dataset(source, registered):
+    # A background thread running default chunks=None to_dataset (which
+    # streams batches) on its own cursor must not break a concurrent
+    # chunked compute on another thread.
+    con, _ = registered
+    ds_chunked = xql.to_dataset(
+        con.sql("SELECT * FROM t"), template=source, chunks={"time": 10}
+    )
+
+    def run_unchunked() -> xr.Dataset:
+        cur = con.cursor()
+        try:
+            cur.register("t", XarrayPushdownDataset(source, {"time": 10}))
+            return xql.to_dataset(
+                cur.sql("SELECT * FROM t"), template=source
+            ).load()
+        finally:
+            cur.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(ds_chunked.compute)
+        f2 = pool.submit(run_unchunked)
+        xr.testing.assert_allclose(f1.result(), source)
+        xr.testing.assert_allclose(f2.result(), source)
+
+
+def test_duckdb_spill_error_keeps_handle_usable(registered, tmp_path):
+    con, _ = registered
+    handle = DuckDBHandle(con.sql("SELECT * FROM t"))
+    caught = None
+    try:
+        # Passing an existing directory forces ParquetWriter to fail
+        # after the RecordBatchReader has been opened.
+        handle.spill_parquet(str(tmp_path))
+    except OSError as exc:
+        caught = exc
+    assert caught is not None
+    # Keeping `caught` alive preserves its traceback; the reader must
+    # already be closed on the engine thread so the handle stays usable.
+    batches = handle.fetch({}, ["time", "lat", "t2m"])
+    assert sum(b.num_rows for b in batches) > 0
 
 
 def test_polars_spill_uses_streaming_sink(source, tmp_path):

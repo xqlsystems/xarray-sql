@@ -479,15 +479,11 @@ What each integration provides. Known issues and constraints live on
 | Projection pushdown | yes | yes | yes | n/a (the database's own tables) |
 | Chunk pruning on dim predicates | yes | yes | yes | n/a (the database's own indexes) |
 | Eager round-trip (`xql.to_dataset`) | yes | yes | yes | yes (pass the cursor) |
-| Chunked round-trip (`chunks=`) | re-execution | `spill=True` [^spill-only] | re-execution (streaming engine) | `spill=True` |
+| Chunked round-trip (`chunks=`) | re-execution | re-execution | re-execution (streaming engine) | `spill=True` |
 | `geometry` column ([geospatial](geospatial.md#geoarrow-point-geometry-columns)) | annotated WKB passes through | native `GEOMETRY` (`"wkb"` encoding) | plain binary/struct | driver-dependent |
 | Mixed-dimension datasets | one schema, `name.group` tables | `name.group` views over `name_group` tables | `xql.arrow_datasets(ds, name)`, one per group | `name.group` tables in a schema; `name_group` without schemas |
 | Naming those tables (`table_names=`) | yes | yes | yes | yes |
 | Version floor | bundled (core dependency) | `duckdb >= 1.4` (tested on 1.5) | tested on `polars 1.42` | `adbc-driver-manager >= 1.12` (see [tested databases](#adbc-adapter-any-database-with-a-driver)) |
-
-[^spill-only]: Why DuckDB relations do not re-execute — and two other
-    engine-specific issues worth knowing — is explained on
-    [Known issues & limitations](limitations.md#engine-specific-issues).
 
 ## The lazy round-trip across engines
 
@@ -506,25 +502,22 @@ flowchart TB
     LZ -- "one-shot Arrow stream,<br/>or max_result_bytes=" --> E["in memory: read once<br/>max_result_bytes= guards both the<br/>Arrow stream and the dense grid"]
     K -- "mapping / auto / inherit" --> SP{"spill=?"}
     SP -- "False (default)" --> HD{"result type"}
-    HD -- "Polars LazyFrame/DataFrame<br/>DataFusion DataFrame" --> RX["re-execution: each window<br/>re-runs the query narrowed to its<br/>coordinate range (flows back into<br/>chunk pruning at the source)"]
-    HD -- "DuckDB relation" --> NO["NotImplementedError<br/>(upstream deadlock — see<br/>Known issues)"]
+    HD -- "Polars LazyFrame/DataFrame<br/>DataFusion DataFrame<br/>DuckDB relation" --> RX["re-execution: each window<br/>re-runs the query narrowed to its<br/>coordinate range (flows back into<br/>chunk pruning at the source)"]
     HD -- "one-shot Arrow stream" --> NO2["TypeError<br/>(nothing to re-execute)"]
     SP -- "True / directory" --> SPL["one-pass spill: stream once<br/>(bounded memory) → temp Parquet →<br/>windows re-execute against the file<br/>(row-group pruning); file deleted<br/>with the Dataset"]
 ```
 
 **Choosing:** re-execution pays per window — right when you'll touch a
 few windows of a huge result. Spill pays one full pass plus temporary
-disk — right when you'll touch most of the result, when the producer
-is a DuckDB relation, or when all you have is a one-shot stream.
+disk — right when you'll touch most of the result, or when all you
+have is a one-shot stream.
 
 **Without chunks:** `chunks=None`, the default, returns lazily indexed
 variables, as `xr.open_dataset(chunks=None)` does. Each access, such as
 `out.t2m.sel(time="2020-01").values`, re-executes the query narrowed to
 that selection and projected to the variable it reads, so it reads only
 the source chunks under it, and `.load()` executes the query once per
-variable. Nothing is chunked, so dask is not needed, and DuckDB
-relations work too: every access runs on the calling thread, unlike
-chunked windows, which dask computes on worker threads.
+variable. Nothing is chunked, so dask is not needed.
 
 ```python
 out = xql.to_dataset(con.sql("SELECT * FROM era5"), template=ds)
@@ -565,9 +558,8 @@ Two knobs matter at scale:
 
 With `spill=True`, the result is streamed **once** (bounded memory)
 into a temporary Parquet file and windows re-execute against that
-file — the right shape when most of the result will be touched, the
-only chunked option for one-shot Arrow streams, and the required path
-for DuckDB relations (see the DuckDB section above). Polars/DataFusion
+file — the right shape when most of the result will be touched, and
+the only chunked option for one-shot Arrow streams. Per-window
 re-execution remains the default for window-at-a-time access over huge
 results.
 
