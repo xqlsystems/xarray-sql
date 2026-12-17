@@ -154,7 +154,8 @@ result = ctx.sql('''
 # +-------+----------------------+
 
 # `latitude`/`longitude` are inferred from the registered table's surviving
-# dims; `template` is kept only to recover metadata (attrs, encoding).
+# dims; `template` recovers metadata (attrs, encoding) and each dim's
+# coordinate direction.
 ctx.sql('''
   SELECT latitude, longitude, AVG("2m_temperature") - 273.15 AS avg_c
   FROM era5.surface
