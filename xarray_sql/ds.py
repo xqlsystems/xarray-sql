@@ -835,6 +835,39 @@ def _read_or_discover(
     }
 
 
+def _template_is_descending(template: xr.Dataset | None, dim: str) -> bool:
+    """Return True when ``template.coords[dim]`` is 1D and monotonic decreasing (not constant)."""
+    if (
+        template is None
+        or dim not in template.coords
+        or template.coords[dim].ndim != 1
+    ):
+        return False
+    coord = template.coords[dim].values
+    if coord.dtype == np.float16:  # pandas indexes do not support float16
+        coord = coord.astype(np.float32)
+    index = pd.Index(coord).dropna()
+    return bool(
+        index.is_monotonic_decreasing and not index.is_monotonic_increasing
+    )
+
+
+def _sort_present(
+    present: np.ndarray, as_timedelta: bool
+) -> tuple[np.ndarray, np.ndarray]:
+    """Sort non-missing coordinate values ascending, returning any extra missing."""
+    if not as_timedelta:
+        return np.sort(present), present[:0]
+    keys = pd.to_timedelta(present)
+    key_missing = pd.isna(keys)
+    if key_missing.any():
+        extra_missing = present[key_missing]
+        valid_present = present[~key_missing]
+        valid_keys = keys[~key_missing]
+        return valid_present[np.argsort(valid_keys)], extra_missing
+    return present[np.argsort(keys)], present[:0]
+
+
 def _ordered_like(
     values: np.ndarray, template: xr.Dataset | None, dim: str
 ) -> np.ndarray:
@@ -845,52 +878,25 @@ def _ordered_like(
     Unorderable values like DuckDB ``DateOffset`` intervals keep
     first-appearance order.
     """
-    template_coord = (
-        template.coords[dim].values
-        if template is not None
-        and dim in template.coords
-        and template.coords[dim].ndim == 1
-        else None
-    )
     missing = pd.isna(values)
     present = values[~missing]
-    try:
-        if (
-            template_coord is not None
-            and np.issubdtype(template_coord.dtype, np.timedelta64)
-            and present.dtype.kind in ("U", "S", "O")
-        ):
-            keys = pd.to_timedelta(present)
-            key_missing = pd.isna(keys)
-            if key_missing.any():
-                extra_missing = present[key_missing]
-                present = present[~key_missing]
-                keys = keys[~key_missing]
-                missing_vals = np.concatenate([values[missing], extra_missing])
-            else:
-                missing_vals = values[missing]
-            ordered_present = present[np.argsort(keys)]
-        else:
-            missing_vals = values[missing]
-            ordered_present = np.sort(present)
-    except (TypeError, ValueError):
-        return cast(np.ndarray, np.concatenate([present, values[missing]]))
-    ordered: np.ndarray = np.concatenate([ordered_present, missing_vals])
-    if template_coord is None:
-        return ordered
-    if (
-        template_coord.dtype == np.float16
-    ):  # pandas indexes do not support float16
-        template_coord = template_coord.astype(np.float32)
-    template_index = pd.Index(template_coord).dropna()
-    if (
-        template_index.is_monotonic_increasing
-        or not template_index.is_monotonic_decreasing
-    ):
-        return ordered
-    return cast(
-        np.ndarray, np.concatenate([ordered_present[::-1], missing_vals])
+    missing_vals = values[missing]
+    as_timedelta = (
+        template is not None
+        and dim in template.coords
+        and template.coords[dim].ndim == 1
+        and np.issubdtype(template.coords[dim].dtype, np.timedelta64)
+        and present.dtype.kind in ("U", "S", "O")
     )
+    try:
+        ordered_present, extra_missing = _sort_present(present, as_timedelta)
+    except (TypeError, ValueError):
+        return cast(np.ndarray, np.concatenate([present, missing_vals]))
+    if _template_is_descending(template, dim):
+        ordered_present = ordered_present[::-1]
+    if len(extra_missing):
+        missing_vals = np.concatenate([missing_vals, extra_missing])
+    return cast(np.ndarray, np.concatenate([ordered_present, missing_vals]))
 
 
 def _build_lazy_scan(
