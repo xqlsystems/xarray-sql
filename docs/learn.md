@@ -234,8 +234,8 @@ by_dow.temp.values  # => array([11.5, 15.5, 19.5])
 # Coordinates come back sorted. They match your registered Dataset's direction,
 # or ascending for new dims, regardless of SQL ORDER BY. Missing values (NaN,
 # NaT, NULL) sort last. Use .sortby(...) or .reindex_like(ds) to reverse a dim
-# or set a custom order. For large queries, ORDER BY on the dims still speeds
-# up rebuilding.
+# or set a custom order. For large queries, ORDER BY on the dims in their
+# output direction still speeds up rebuilding.
 
 ####################################################
 ## 4. Variables with different dims
