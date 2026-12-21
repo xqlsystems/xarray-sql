@@ -412,7 +412,7 @@ def dataset_to_record_batch(
             reshape = [1] * len(shape)
             reshape[axis] = coord.shape[0]
             arr = np.broadcast_to(coord.reshape(reshape), shape).ravel()
-            arrays.append(pa.array(arr, type=field.type))
+            arrays.append(pa.array(_native_byteorder(arr), type=field.type))
         else:
             # Data variable: ravel to 1-D (zero-copy for C-contiguous arrays).
             raw = ds[name].values.ravel()
@@ -421,7 +421,9 @@ def dataset_to_record_batch(
 
             # from_pandas=True maps NaN → Arrow null inside the C++ copy kernel,
             # so SQL aggregates (MAX, MIN, AVG) skip missing values correctly.
-            arrays.append(pa.array(raw, type=field.type, from_pandas=True))
+            arrays.append(
+                pa.array(_native_byteorder(raw), type=field.type, from_pandas=True)
+            )
 
     return pa.RecordBatch.from_arrays(arrays, schema=schema)
 
@@ -446,6 +448,13 @@ O(batch_size) per coordinate instead.
 """
 
 
+def _native_byteorder(values):
+    """Normalize non-native byte-order NumPy arrays to native endianness for PyArrow."""
+    if isinstance(values, np.ndarray) and not values.dtype.isnative:
+        return values.astype(values.dtype.newbyteorder("="))
+    return values
+
+
 def _as_single_array(values, type: pa.DataType, *, from_pandas: bool = False):
     """``pa.array`` that always returns a contiguous ``pa.Array``.
 
@@ -455,7 +464,7 @@ def _as_single_array(values, type: pa.DataType, *, from_pandas: bool = False):
     partition). ``RecordBatch.from_arrays`` rejects chunked input, so
     flatten it back to one contiguous array.
     """
-    arr = pa.array(values, type=type, from_pandas=from_pandas)
+    arr = pa.array(_native_byteorder(values), type=type, from_pandas=from_pandas)
     if isinstance(arr, pa.ChunkedArray):
         arr = arr.combine_chunks()
     return arr
