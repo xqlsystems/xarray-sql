@@ -698,3 +698,56 @@ def test_sparsity_template_then_metadata(air_dataset_small):
     assert out.attrs == {"src": "tmpl"}
     assert out["air"].attrs == {"units": "K"}
     assert out.sizes["lat"] == ds.sizes["lat"]
+
+
+# ---------------------------------------------------------------------------
+# Sparse integer results: never expose uninitialized memory
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def int_ctx():
+    src = xr.Dataset(
+        {
+            "v": (("y", "x"), np.arange(1, 10, dtype=np.int64).reshape(3, 3)),
+            "u": (("y", "x"), np.arange(1, 10, dtype=np.uint32).reshape(3, 3)),
+        },
+        coords={"y": [0, 1, 2], "x": [10, 20, 30]},
+    )
+    ctx = XarrayContext()
+    ctx.from_dataset("t", src.chunk({"y": 3, "x": 3}))
+    return ctx
+
+
+# Drops only the (y=1, x=20) cell; every y and x label still appears.
+_SPARSE_SQL = "SELECT y, x, v FROM t WHERE NOT (y = 1 AND x = 20) ORDER BY y, x"
+
+
+def test_sparse_integer_eager_promotes_to_float_with_nan(int_ctx):
+    out = int_ctx.sql(_SPARSE_SQL).to_dataset(chunks=None)
+    v = out["v"].values
+    assert v.dtype == np.float64
+    expected = np.arange(1, 10, dtype=np.float64).reshape(3, 3)
+    expected[1, 1] = np.nan
+    np.testing.assert_array_equal(v, expected)
+
+
+def test_sparse_integer_lazy_raises(int_ctx):
+    out = int_ctx.sql(_SPARSE_SQL).to_dataset(chunks={"y": 3, "x": 3})
+    with pytest.raises(ValueError, match=r"'v'.*CAST"):
+        out["v"].values
+
+
+@pytest.mark.parametrize("var, dtype", [("v", np.int64), ("u", np.uint32)])
+@pytest.mark.parametrize(
+    "chunks", [None, {"y": 3, "x": 3}], ids=["eager", "lazy"]
+)
+def test_dense_integer_keeps_dtype(int_ctx, var, dtype, chunks):
+    # WHERE defeats template-coord fast path (so chunks=None runs eagerly);
+    # ORDER BY x, y is Fortran-order, defeating _c_order_grid to force scatter.
+    out = int_ctx.sql(
+        f"SELECT y, x, {var} FROM t WHERE y >= 0 ORDER BY x, y"
+    ).to_dataset(chunks=chunks)
+    arr = out[var].values
+    assert arr.dtype == dtype
+    np.testing.assert_array_equal(arr, np.arange(1, 10).reshape(3, 3))
