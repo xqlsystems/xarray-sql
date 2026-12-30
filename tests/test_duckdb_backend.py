@@ -283,6 +283,20 @@ def test_use_of_attached_file_database_skips_dotted_views(cube_ds, tmp_path):
         con.sql("SELECT COUNT(*) FROM cube.cube3d").fetchall()
 
 
+def test_use_of_attached_memory_database_matches_case_insensitively(cube_ds):
+    # ``USE m2`` reports ``m2`` from ``current_database()`` while
+    # ``duckdb_databases()`` stores ``M2``. The catalog lookup must
+    # match case-insensitively and still create the dotted views.
+    con = duckdb.connect()
+    con.execute("ATTACH ':memory:' AS M2")
+    con.execute("USE m2")
+
+    xql.register(con, "cube", cube_ds, table_names=CUBE_NAMES)
+
+    assert con.sql("SELECT COUNT(*) FROM cube.cube3d").fetchone()[0] == 8
+    assert con.sql("SELECT COUNT(*) FROM cube.meta2d").fetchone()[0] == 4
+
+
 def test_pushdown_dataset_rejects_mixed_dimension_variables(ds):
     mixed = ds.assign(surface=ds["temperature"].isel(time=0, drop=True))
     with pytest.raises(ValueError, match="dimensions must be equal"):
