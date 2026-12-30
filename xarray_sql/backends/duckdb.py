@@ -73,7 +73,10 @@ def _mirror_catalog(con: duckdb.DuckDBPyConnection) -> str | None:
         row = con.execute(
             "SELECT database_name, path, type, readonly "
             "FROM duckdb_databases() "
-            "WHERE lower(database_name) = lower(current_database())"
+            "WHERE translate(database_name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', "
+            "'abcdefghijklmnopqrstuvwxyz') = "
+            "translate(current_database(), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', "
+            "'abcdefghijklmnopqrstuvwxyz')"
         ).fetchone()
     except Exception:  # noqa: BLE001 — conservative: assume persistent
         return None
@@ -124,7 +127,7 @@ def _mirror_as_schema(
             row[0]
             for row in con.execute(
                 "SELECT table_name FROM duckdb_tables() "
-                "WHERE schema_name = ? AND lower(database_name) = lower(?) "
+                "WHERE schema_name = ? AND database_name = ? "
                 "AND NOT internal",
                 [name, catalog],
             ).fetchall()

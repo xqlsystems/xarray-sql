@@ -297,6 +297,23 @@ def test_use_of_attached_memory_database_matches_case_insensitively(cube_ds):
     assert con.sql("SELECT COUNT(*) FROM cube.meta2d").fetchone()[0] == 4
 
 
+def test_unicode_catalog_names_remain_distinct(cube_ds):
+    # DuckDB treats non-ASCII catalog names as distinct ("Ä" != "ä"),
+    # so mirroring must target the active catalog and ignore tables in
+    # the other case-variant catalog.
+    con = duckdb.connect()
+    con.execute("ATTACH ':memory:' AS \"ä\"")
+    con.execute("ATTACH ':memory:' AS \"Ä\"")
+    con.execute('CREATE SCHEMA "ä".cube')
+    con.execute('CREATE TABLE "ä".cube.cube3d AS SELECT 1 AS other')
+    con.execute('USE "Ä"')
+
+    xql.register(con, "cube", cube_ds, table_names=CUBE_NAMES)
+
+    assert con.sql('SELECT COUNT(*) FROM "Ä".cube.cube3d').fetchone()[0] == 8
+    assert con.sql('SELECT * FROM "ä".cube.cube3d').fetchall() == [(1,)]
+
+
 def test_pushdown_dataset_rejects_mixed_dimension_variables(ds):
     mixed = ds.assign(surface=ds["temperature"].isel(time=0, drop=True))
     with pytest.raises(ValueError, match="dimensions must be equal"):
