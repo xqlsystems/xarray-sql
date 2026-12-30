@@ -362,6 +362,7 @@ def _scatter_batches_to_ndarray(
     out_shape: tuple[int, ...],
     dtype: np.dtype,
     drop_axes: list[int],
+    lazy: bool = False,
 ) -> np.ndarray:
     """Convert filtered Arrow ``RecordBatch`` rows into a dense N-D numpy array.
 
@@ -373,17 +374,21 @@ def _scatter_batches_to_ndarray(
     at that index.
 
     Missing combinations (sparse results from filtered queries) stay as
-    ``NaN`` for floating-point outputs by pre-filling the buffer; integer
-    outputs leave them as ``np.empty``-style undefined values.
+    ``NaN`` for floating-point outputs by pre-filling the buffer. Integer
+    outputs track which cells were written: if any is missing, the eager
+    result (``lazy=False``) is promoted to ``float64`` with ``NaN`` in those
+    cells, while a lazy chunk (``lazy=True``, whose dtype is already fixed)
+    raises ``ValueError``. Fully covered integer outputs keep their dtype.
     """
-    # NaN fill for float outputs; default for int/datetime falls through
-    # to ``np.empty``-style undefined values (but every output cell is
-    # written below for non-sparse cases).
+    # Non-float, non-int dtypes (datetime, ...) still start uninitialized.
     out = (
         np.full(out_shape, np.nan, dtype=dtype)
         if np.issubdtype(dtype, np.floating)
         else np.empty(out_shape, dtype=dtype)
     )
+
+    is_int = np.issubdtype(dtype, np.integer)
+    written = np.zeros(out_shape, dtype=bool) if is_int else None
 
     lookups = {d: _CoordLookup(requested[d]) for d in dimension_columns}
 
@@ -402,6 +407,20 @@ def _scatter_batches_to_ndarray(
             zero_copy_only=False
         )
         out[tuple(positions)] = value_arr.astype(dtype, copy=False)
+        if written is not None:
+            written[tuple(positions)] = True
+
+    if written is not None and not written.all():
+        if lazy:
+            raise ValueError(
+                f"integer variable {var_name!r} has cells with no result row "
+                "in this chunk, which a lazy integer array cannot represent. "
+                f"Use CAST({var_name} AS DOUBLE) in the query (or "
+                "chunks=None for small eager results without a coordinate "
+                "template, which promote to float64 with NaN)."
+            )
+        out = out.astype(np.float64)
+        out[~written] = np.nan
 
     if drop_axes:
         out = np.squeeze(out, axis=tuple(drop_axes))
@@ -451,6 +470,9 @@ class SQLBackendArray(xr.backends.BackendArray):
             that are not present in the wrapper's pre-computed coord
             arrays -- usually a symptom of a filtered query whose coord
             discovery missed a value.
+        ValueError: when an integer variable has cells with no result row
+            in the requested chunk (a lazy integer array cannot represent
+            missing values as ``NaN`` without changing its fixed dtype).
 
     Constructed by ``_build_lazy_scan``; users should not instantiate
     this class directly.
@@ -560,6 +582,7 @@ class SQLBackendArray(xr.backends.BackendArray):
             out_shape=out_shape,
             dtype=self.dtype,
             drop_axes=drop_axes,
+            lazy=True,
         )
 
 
