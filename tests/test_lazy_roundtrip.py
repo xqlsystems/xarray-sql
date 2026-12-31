@@ -600,3 +600,35 @@ def test_chunked_preserves_missing_coordinates(engine, lat, chunk_size):
     ).compute()
 
     xr.testing.assert_identical(chunked, eager)
+
+
+@pytest.mark.parametrize("engine", ["polars", "datafusion"])
+def test_chunked_object_template_matches_numeric_null_coord(engine):
+    # An object-dtype template may store None while Arrow decodes a float64
+    # NULL coordinate as NaN; scatter lookup must match them to the same slot.
+    table = pa.table(
+        {
+            "lat": pa.array([1.0, 2.0, None], type=pa.float64()),
+            "v": pa.array([10.0, 20.0, 99.0], type=pa.float64()),
+        }
+    )
+    template = xr.Dataset(
+        {"v": ("lat", [0.0, 0.0, 0.0])},
+        coords={"lat": np.array([1.0, 2.0, None], dtype=object)},
+    )
+    if engine == "polars":
+        pl = pytest.importorskip("polars")
+        result = pl.from_arrow(table).lazy()
+    else:
+        datafusion = pytest.importorskip("datafusion")
+        ctx = datafusion.SessionContext()
+        result = ctx.from_arrow(table)
+
+    out = xql.to_dataset(
+        result,
+        template=template,
+        coords="template",
+        chunks={"lat": 1},
+    ).compute()
+
+    np.testing.assert_allclose(out["v"].values, [10.0, 20.0, 99.0])

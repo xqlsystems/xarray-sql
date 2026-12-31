@@ -315,6 +315,7 @@ class _CoordLookup:
     def __init__(self, requested: np.ndarray) -> None:
         self._affine: tuple[float, float] | None = _affine_axis(requested)
         self._hash_index: pd.Index | None = None
+        self._missing_pos: int | None = None
         self._sorted_idx: np.ndarray | None = None
         self._sorted_req: np.ndarray | None = None
         if self._affine is None:
@@ -328,6 +329,9 @@ class _CoordLookup:
                 index = None
             if index is not None and index.is_unique:
                 self._hash_index = index
+                na_positions = np.flatnonzero(pd.isna(requested))
+                if len(na_positions) == 1:
+                    self._missing_pos = int(na_positions[0])
             else:
                 self._sorted_idx = np.argsort(requested)
                 self._sorted_req = requested[self._sorted_idx]
@@ -341,13 +345,22 @@ class _CoordLookup:
         if self._hash_index is not None:
             pos = np.asarray(self._hash_index.get_indexer(vals))
             if (pos < 0).any():
-                missing = vals[pos < 0]
-                raise ValueError(
-                    f"result contains {len(missing)} value(s) for dimension "
-                    f"{dim!r} not present in its coordinate array "
-                    f"(first: {missing[0]!r}); the query result does not "
-                    "match the reconstruction's coordinates."
-                )
+                if self._missing_pos is not None:
+                    # An object-dtype template may hold None while Arrow
+                    # decodes a numeric NULL as NaN (or vice versa); map
+                    # unmatched missing keys to the axis's missing slot.
+                    unmatched_na = (pos < 0) & pd.isna(vals)
+                    if unmatched_na.any():
+                        pos = pos.copy()
+                        pos[unmatched_na] = self._missing_pos
+                if (pos < 0).any():
+                    missing = vals[pos < 0]
+                    raise ValueError(
+                        f"result contains {len(missing)} value(s) for "
+                        f"dimension {dim!r} not present in its coordinate "
+                        f"array (first: {missing[0]!r}); the query result "
+                        "does not match the reconstruction's coordinates."
+                    )
             return cast(np.ndarray, pos)
         assert self._sorted_req is not None and self._sorted_idx is not None
         pos_in_sorted = np.searchsorted(self._sorted_req, vals)
