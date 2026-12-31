@@ -178,7 +178,6 @@ rel = con.sql('''
   WHERE time BETWEEN TIMESTAMP '2020-01-01'
                  AND TIMESTAMP '2020-01-01 05:00:00'
   GROUP BY level
-  ORDER BY level DESC
 ''')
 xql.to_dataset(rel, template=ds, dims=['level'])
 ```

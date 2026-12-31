@@ -194,17 +194,15 @@ def test_barrier_query_scans_source_once(air_dataset_small):
     assert reads_after_compute == reads_after_construct
 
 
-def test_order_by_direction_sets_dim_order(air_dataset_small):
-    """A barrier query's ORDER BY direction carries through to the Dataset
-    dimension order, rather than being force-sorted ascending.
-
-    ``ORDER BY lat DESC`` must yield a strictly descending ``lat`` dimension,
-    with data still correctly aligned to those (descending) coordinates.
+def test_registered_dataset_orients_result(air_dataset_small):
+    """With no template given, the only registered Dataset orients the
+    result: its descending ``lat`` carries through to an aggregation,
+    with data still aligned to those coordinates.
     """
     ctx = XarrayContext()
     ctx.from_dataset("air", air_dataset_small)
     out = ctx.sql(
-        "SELECT lat, AVG(air) AS air_avg FROM air GROUP BY lat ORDER BY lat DESC"
+        "SELECT lat, AVG(air) AS air_avg FROM air GROUP BY lat ORDER BY lat"
     ).to_dataset()
 
     lat = out["lat"].values

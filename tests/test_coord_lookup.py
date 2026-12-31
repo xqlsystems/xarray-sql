@@ -101,7 +101,9 @@ def test_nan_dim_value_roundtrip():
     )
     table = pa.table({"station": station, "v": template["v"].values})
     out = to_dataset(table, template=template)
-    np.testing.assert_array_equal(out["v"].values, template["v"].values)
+    got = dict(zip(out["station"].values.tolist(), out["v"].values.tolist()))
+    assert got[2.0] == 10.0 and got[5.0] == 30.0 and got[1.0] == 40.0
+    assert out["v"].values[np.isnan(out["station"].values)].tolist() == [20.0]
 
 
 def test_float16_axis_roundtrip():
