@@ -104,7 +104,7 @@ def test_duckdb_names_tables(ds):
     con = duckdb.connect()
     xql.register(con, "era5", ds, table_names=NAMES)
 
-    result = con.sql(SURFACE_QUERY).fetchone()[0]
+    result = con.sql(SURFACE_QUERY).fetchall()[0][0]
     assert result == pytest.approx(expected_avg(ds))
 
 
@@ -183,7 +183,7 @@ def test_every_engine_answers_the_same_query(ds):
     answers = [
         xarray_ctx.sql(SURFACE_QUERY).to_pandas()["avg_t"][0],
         session_ctx.sql(SURFACE_QUERY).to_pandas()["avg_t"][0],
-        con.sql(SURFACE_QUERY).fetchone()[0],
+        con.sql(SURFACE_QUERY).fetchall()[0][0],
     ]
     assert answers == pytest.approx([expected_avg(ds)] * 3)
 
@@ -195,8 +195,8 @@ def test_duckdb_keeps_the_flat_spelling(ds):
     con = duckdb.connect()
     xql.register(con, "era5", ds, table_names=NAMES)
 
-    dotted = con.sql("SELECT COUNT(*) FROM era5.atmosphere").fetchone()[0]
-    flat = con.sql("SELECT COUNT(*) FROM era5_atmosphere").fetchone()[0]
+    dotted = con.sql("SELECT COUNT(*) FROM era5.atmosphere").fetchall()[0][0]
+    flat = con.sql("SELECT COUNT(*) FROM era5_atmosphere").fetchall()[0][0]
     assert dotted == flat == 6 * 2 * 3 * 4
 
 
@@ -204,12 +204,12 @@ def test_duckdb_defaults_to_joined_dim_names(ds):
     con = duckdb.connect()
     xql.register(con, "era5", ds)
 
-    assert con.sql("SELECT COUNT(*) FROM era5.time_lat_lon").fetchone()[0] == (
-        6 * 3 * 4
-    )
-    assert con.sql("SELECT COUNT(*) FROM era5_time_lat_lon").fetchone()[0] == (
-        6 * 3 * 4
-    )
+    assert con.sql("SELECT COUNT(*) FROM era5.time_lat_lon").fetchall()[0][
+        0
+    ] == (6 * 3 * 4)
+    assert con.sql("SELECT COUNT(*) FROM era5_time_lat_lon").fetchall()[0][
+        0
+    ] == (6 * 3 * 4)
 
 
 def test_scalar_group_can_be_named(ds):
@@ -226,7 +226,7 @@ def test_uniform_dataset_keeps_the_bare_name(ds):
     con = duckdb.connect()
     xql.register(con, "era5", surface_only, table_names=NAMES)
 
-    assert con.sql("SELECT COUNT(*) FROM era5").fetchone()[0] == 6 * 3 * 4
+    assert con.sql("SELECT COUNT(*) FROM era5").fetchall()[0][0] == 6 * 3 * 4
     assert set(xql.arrow_datasets(surface_only, "era5")) == {"era5"}
 
 
@@ -292,7 +292,7 @@ def test_names_for_absent_groups_are_ignored(ds):
     con = duckdb.connect()
     xql.register(con, "era5", ds[["t2m", "projection"]], table_names=NAMES)
 
-    assert con.sql("SELECT COUNT(*) FROM era5.surface").fetchone()[0] == (
+    assert con.sql("SELECT COUNT(*) FROM era5.surface").fetchall()[0][0] == (
         6 * 3 * 4
     )
     views = con.sql("SELECT view_name FROM duckdb_views()").fetchall()
@@ -309,7 +309,7 @@ def test_read_only_duckdb_warns_but_still_registers(ds, tmp_path):
     with pytest.warns(RuntimeWarning, match="file-backed connection"):
         xql.register(con, "era5", ds, table_names=NAMES)
 
-    assert con.sql("SELECT COUNT(*) FROM era5_surface").fetchone()[0] == (
+    assert con.sql("SELECT COUNT(*) FROM era5_surface").fetchall()[0][0] == (
         6 * 3 * 4
     )
 
@@ -328,7 +328,7 @@ def test_file_backed_duckdb_warns_and_skips_the_dangling_mirror(ds, tmp_path):
     with pytest.warns(RuntimeWarning, match="file-backed connection"):
         xql.register(con, "era5", ds, table_names=NAMES)
 
-    assert con.sql("SELECT COUNT(*) FROM era5_surface").fetchone()[0] == (
+    assert con.sql("SELECT COUNT(*) FROM era5_surface").fetchall()[0][0] == (
         6 * 3 * 4
     )
     views = con.sql("SELECT view_name FROM duckdb_views()").fetchall()
@@ -363,6 +363,6 @@ def test_duckdb_refuses_to_mirror_over_a_real_table(ds):
 
     # The caller's table survives untouched; the flat tables still work.
     assert con.sql("SELECT * FROM era5.surface").fetchall() == [(1,)]
-    assert con.sql("SELECT COUNT(*) FROM era5_surface").fetchone()[0] == (
+    assert con.sql("SELECT COUNT(*) FROM era5_surface").fetchall()[0][0] == (
         6 * 3 * 4
     )

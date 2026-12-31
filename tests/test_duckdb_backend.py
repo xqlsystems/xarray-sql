@@ -69,8 +69,8 @@ def test_aggregation_round_trips_on_surviving_dims(con, ds):
 
 
 def test_registered_table_is_requeryable(con):
-    first = con.sql("SELECT COUNT(*) AS n FROM weather").fetchone()[0]
-    second = con.sql("SELECT COUNT(*) AS n FROM weather").fetchone()[0]
+    first = con.sql("SELECT COUNT(*) AS n FROM weather").fetchall()[0][0]
+    second = con.sql("SELECT COUNT(*) AS n FROM weather").fetchall()[0][0]
     assert first == second == 8 * 5 * 6
 
 
@@ -185,8 +185,10 @@ def test_register_splits_mixed_dimension_variables(ds):
     con = duckdb.connect()
     xql.register(con, "weather", mixed)
 
-    n_full = con.sql("SELECT COUNT(*) FROM weather_time_lat_lon").fetchone()[0]
-    n_surface = con.sql("SELECT COUNT(*) FROM weather_lat_lon").fetchone()[0]
+    n_full = con.sql("SELECT COUNT(*) FROM weather_time_lat_lon").fetchall()[0][
+        0
+    ]
+    n_surface = con.sql("SELECT COUNT(*) FROM weather_lat_lon").fetchall()[0][0]
     assert n_full == 8 * 5 * 6
     assert n_surface == 5 * 6
 
@@ -222,7 +224,7 @@ def test_filter_pushdown_prunes_chunks(ds):
     con, reads = _tracked_connection(ds)
     n = con.sql(
         "SELECT COUNT(*) FROM weather WHERE time < '2021-01-01 04:00:00'"
-    ).fetchone()[0]
+    ).fetchall()[0][0]
     assert n == 4 * 5 * 6
     assert len(reads) == 1
 
@@ -235,7 +237,7 @@ def test_pushed_filter_is_applied_exactly(ds):
     out = con.sql(
         "SELECT COUNT(*) FROM weather "
         "WHERE time = '2021-01-01 02:00:00' AND lat > 0"
-    ).fetchone()[0]
+    ).fetchall()[0][0]
     expected = int(
         (ds.time == np.datetime64("2021-01-01T02:00:00")).sum()
         * (ds.lat > 0).sum()
@@ -250,7 +252,7 @@ def test_filter_on_variable_outside_projection(ds):
     con, _ = _tracked_connection(ds)
     got = con.sql(
         "SELECT COUNT(DISTINCT lat) FROM weather WHERE temperature > 20"
-    ).fetchone()[0]
+    ).fetchall()[0][0]
     expected = len(
         np.unique(
             ds.lat.values[np.where((ds.temperature > 20).any(["time", "lon"]))]
@@ -284,7 +286,7 @@ def test_unchunked_dataset_round_trips(ds):
 def test_fully_pruned_scan_returns_empty(con, ds):
     n = con.sql(
         "SELECT COUNT(*) FROM weather WHERE time >= '2022-01-01'"
-    ).fetchone()[0]
+    ).fetchall()[0][0]
     assert n == 0
     rel = con.sql(
         "SELECT time, lat, lon, temperature FROM weather "
@@ -304,7 +306,7 @@ def test_descending_coordinate_pruning_is_correct(ds):
     flipped = ds.isel(lat=slice(None, None, -1)).chunk({"lat": 2})
     con = duckdb.connect()
     xql.register(con, "weather", flipped)
-    got = con.sql("SELECT COUNT(*) FROM weather WHERE lat > 4").fetchone()[0]
+    got = con.sql("SELECT COUNT(*) FROM weather WHERE lat > 4").fetchall()[0][0]
     expected = int((ds.lat > 4).sum()) * ds.sizes["time"] * ds.sizes["lon"]
     assert got == expected
 
@@ -350,7 +352,7 @@ def test_finely_chunked_dimension_uses_bucketed_pruning():
 
     got = con.sql(
         "SELECT COUNT(*) FROM t WHERE time = '2000-03-15 07:00:00'"
-    ).fetchone()[0]
+    ).fetchall()[0][0]
     assert got == 2
     assert len(reads) == 1
 
@@ -359,14 +361,14 @@ def test_finely_chunked_dimension_uses_bucketed_pruning():
     reads.clear()
     got = con.sql(
         "SELECT COUNT(*) FROM t WHERE time >= '2000-01-01 12:00:00'"
-    ).fetchone()[0]
+    ).fetchall()[0][0]
     assert got == (n - 12) * 2
 
 
 def test_register_kwargs_are_forwarded(ds):
     con = duckdb.connect()
     xql.register(con, "weather", ds, prefetch=1, batch_size=7)
-    n = con.sql("SELECT COUNT(*) FROM weather").fetchone()[0]
+    n = con.sql("SELECT COUNT(*) FROM weather").fetchall()[0][0]
     assert n == 8 * 5 * 6
 
 
@@ -411,7 +413,7 @@ def test_cftime_dataset_aggregates_under_projection():
     xql.register(con, "t", ds)
     # The scan projects only `v`; the cftime dim column is absent from
     # the scan schema but still shapes the iteration.
-    assert con.sql("SELECT SUM(v) FROM t").fetchone()[0] == 15.0
+    assert con.sql("SELECT SUM(v) FROM t").fetchall()[0][0] == 15.0
 
 
 def test_null_dimension_value_round_trips_positionally():
