@@ -347,11 +347,16 @@ def _check_dense_size(
         arrays = [b.column(b.schema.names.index(d)) for b in batches]
         sizes.append(len(pc.unique(pa.chunked_array(arrays))) if arrays else 0)
     cells = int(np.prod(sizes)) if sizes else 0
-    total = sum(
-        cells * np.dtype(field_types[n].to_pandas_dtype()).itemsize
-        for n in field_names
-        if n not in dims
-    )
+    # Sparse eager integer results promote to float64 with NaN in
+    # _scatter_batches_to_ndarray, so count them at float64's itemsize.
+    sparse = sum(b.num_rows for b in batches) < cells
+    total = 0
+    for n in field_names:
+        if n in dims:
+            continue
+        dt = np.dtype(field_types[n].to_pandas_dtype())
+        itemsize = 8 if (sparse and dt.kind in ("i", "u")) else dt.itemsize
+        total += cells * itemsize
     if total > max_bytes:
         raise ValueError(
             f"dense reconstruction needs {total:,} bytes "

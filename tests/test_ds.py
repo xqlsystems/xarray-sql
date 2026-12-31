@@ -751,3 +751,27 @@ def test_dense_integer_keeps_dtype(int_ctx, var, dtype, chunks):
     arr = out[var].values
     assert arr.dtype == dtype
     np.testing.assert_array_equal(arr, np.arange(1, 10).reshape(3, 3))
+
+
+@pytest.mark.parametrize(
+    "chunks", [None, {"y": 3, "x": 3}], ids=["eager", "lazy"]
+)
+def test_sparse_timedelta_fills_nat(chunks):
+    src = xr.Dataset(
+        {
+            "dt": (
+                ("y", "x"),
+                np.arange(1, 10, dtype="timedelta64[s]").reshape(3, 3),
+            ),
+        },
+        coords={"y": [0, 1, 2], "x": [10, 20, 30]},
+    )
+    ctx = XarrayContext()
+    ctx.from_dataset("t", src.chunk({"y": 3, "x": 3}))
+    out = ctx.sql(
+        "SELECT y, x, dt FROM t WHERE NOT (y = 1 AND x = 20) ORDER BY y, x"
+    ).to_dataset(chunks=chunks)
+    arr = out["dt"].values
+    assert arr.dtype.kind == "m"
+    assert np.isnat(arr[1, 1])
+    assert not np.isnat(arr[0, 0])

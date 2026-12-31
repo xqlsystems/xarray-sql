@@ -374,20 +374,22 @@ def _scatter_batches_to_ndarray(
     at that index.
 
     Missing combinations (sparse results from filtered queries) stay as
-    ``NaN`` for floating-point outputs by pre-filling the buffer. Integer
-    outputs track which cells were written: if any is missing, the eager
-    result (``lazy=False``) is promoted to ``float64`` with ``NaN`` in those
-    cells, while a lazy chunk (``lazy=True``, whose dtype is already fixed)
-    raises ``ValueError``. Fully covered integer outputs keep their dtype.
+    ``NaN`` for floating-point outputs and ``NaT`` for datetime/timedelta
+    outputs by pre-filling the buffer. Integer outputs (``dtype.kind in
+    ("i", "u")``) track which cells were written: if any is missing, the
+    eager result (``lazy=False``) is promoted to ``float64`` with ``NaN``
+    in those cells, while a lazy chunk (``lazy=True``, whose dtype is
+    already fixed) raises ``ValueError``. Fully covered integer outputs
+    keep their dtype.
     """
-    # Non-float, non-int dtypes (datetime, ...) still start uninitialized.
-    out = (
-        np.full(out_shape, np.nan, dtype=dtype)
-        if np.issubdtype(dtype, np.floating)
-        else np.empty(out_shape, dtype=dtype)
-    )
+    if np.issubdtype(dtype, np.floating):
+        out = np.full(out_shape, np.nan, dtype=dtype)
+    elif dtype.kind in ("M", "m"):
+        out = np.full(out_shape, dtype.type("NaT"), dtype=dtype)
+    else:
+        out = np.empty(out_shape, dtype=dtype)
 
-    is_int = np.issubdtype(dtype, np.integer)
+    is_int = dtype.kind in ("i", "u")
     written = np.zeros(out_shape, dtype=bool) if is_int else None
 
     lookups = {d: _CoordLookup(requested[d]) for d in dimension_columns}
@@ -419,6 +421,8 @@ def _scatter_batches_to_ndarray(
                 "chunks=None for small eager results without a coordinate "
                 "template, which promote to float64 with NaN)."
             )
+        # Matches xarray.DataArray.reindex/where: int64/uint64 values above
+        # 2**53 round to the nearest float64 when promoted to represent NaN.
         out = out.astype(np.float64)
         out[~written] = np.nan
 
