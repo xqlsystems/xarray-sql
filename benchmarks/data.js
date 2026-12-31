@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798754622877,
+  "lastUpdate": 1798758146916,
   "repoUrl": "https://github.com/xqlsystems/xarray-sql",
   "entries": {
     "Python benchmarks (pytest-benchmark)": [
@@ -62,6 +62,37 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.00023740676216390811",
             "extra": "mean: 2.3229888119651623 msec\nrounds: 117"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "brown.andrewg@gmail.com",
+            "name": "Andrew Gene Brown",
+            "username": "brownag"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1b97ab96e0b43f5954adc58fab172b2b0b76faaa",
+          "message": "fix(duckdb): only check current database before mirroring schema views (#334)\n\n✨ Gemini Neon\n\nScope DuckDB schema-mirror checks and DDL to `current_database()` so\nattaching file-backed databases no longer disables dotted views in an\nin-memory session.\n\n## Summary\n\n`_is_in_memory()` previously checked `PRAGMA database_list` and required\n*every* attached database to have `path IS NULL`. In an in-memory DuckDB\nsession where a user `ATTACH`es a local file-backed database to query\nalongside a registered multi-group dataset, the active database is still\nin-memory, so mirroring the dimension groups as dotted views\n(`<name>.<group>`) cannot persist anything to disk. Previously,\nattaching any file-backed DB caused `xql.register(...)` to warn and skip\nmirroring.\n\nThis replaces `_is_in_memory()` with `_mirror_catalog()`, which checks\nonly `current_database()` via `duckdb_databases()` (using ASCII-only\ncase folding to match DuckDB's identifier semantics) and returns its\nstored catalog name when it is a writable, memory-backed DuckDB catalog\n(`type = 'duckdb'`, `path IS NULL`, `NOT readonly`), or `None`\notherwise. Requiring `type = 'duckdb'` also guards against remote or\nextension-backed catalogs that report no local file path when selected\nwith `USE`.\n\n## Changes\n\n- **In-memory current DB + attached file DB:** `xql.register(...)` now\ncreates dotted schema views (`<name>.<group>`) in `current_database()`.\n- **Qualified DDL & conflict checks:** `CREATE SCHEMA`, `CREATE OR\nREPLACE VIEW`, and the `duckdb_tables()` conflict check are scoped to\n`current_database()`, so an attached DB's matching schema/table or a\ncustom `search_path` cannot block or redirect the mirror.\n- **File-backed, remote, or read-only current DB:** Mirroring is skipped\nwith the existing `RuntimeWarning`, and flat tables remain registered.\n- **Documentation:** Updated `docs/limitations.md` to document that\n`current_database()` (checked via `duckdb_databases()`) decides whether\nmirroring runs, and attached databases do not.\n\n## Testing\n\n- Added 6 tests in `tests/test_duckdb_backend.py` covering attached file\nDBs, same-named schemas in attached DBs, custom `search_path`, `USE\n<attached>`, ASCII case-insensitive `USE` on an attached memory DB (`M2`\n/ `m2`), and distinct Unicode catalog names (`\"ä\"` vs `\"Ä\"`).\n- `uv run --no-project pytest -q . -m \"not integration\"\n--benchmark-disable --ignore=tests/test_ml_demos.py` (624 passed)\n- `uvx pre-commit run --all-files --verbose` (all hooks passed,\nincluding `mypy` and `ruff-format`)",
+          "timestamp": "2026-12-31T14:59:09-08:00",
+          "tree_id": "4f0b5509ebdafc531cc015a6d319bbd480f54c6f",
+          "url": "https://github.com/xqlsystems/xarray-sql/commit/1b97ab96e0b43f5954adc58fab172b2b0b76faaa"
+        },
+        "date": 1798758145771,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/test_benchmarks.py::test_groupby_mean_over_time",
+            "value": 237.0976360533327,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0003933399455881685",
+            "extra": "mean: 4.21767174336171 msec\nrounds: 113"
           }
         ]
       }
