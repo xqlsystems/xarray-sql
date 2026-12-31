@@ -13,6 +13,7 @@ test_data
 .claude
 CHANGELOG.md
 *.ipynb
+!benchmarks/weather/wrf_sql_colab.ipynb
 /site
 .direnv
 # Pyodide wheels copied in to test the browser demo locally
