@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
@@ -16,6 +18,7 @@
       
       
       
+      
         <link rel="prev" href="../../performance/">
       
       
@@ -26,7 +29,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.1.2">
+      <meta name="generator" content="zensical-0.1.8">
     
     
       
@@ -37,12 +40,13 @@
       
         
       
-      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.ebb7f775.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.537d608f.min.css">
       
         
           
         
         <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
       
       
 
@@ -61,7 +65,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
@@ -6925,7 +6929,10 @@
   
     <a href="https://github.com/xqlsystems/xarray-sql/edit/main/docs/reference/xarray_sql.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
       
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+      </span>
+      <span class="md-visually-hidden">Edit this page</span>
     </a>
   
   
@@ -6934,7 +6941,10 @@
     
     <a href="https://github.com/xqlsystems/xarray-sql/raw/main/docs/reference/xarray_sql.md" title="View source of this page" class="md-content__button md-icon">
       
-      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-code-2" viewBox="0 0 24 24"><path d="M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"/><path d="M14 2v5a1 1 0 0 0 1 1h5M5 16l-3 3 3 3M9 22l3-3-3-3"/></svg>
+      <span aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-code-2" viewBox="0 0 24 24"><path d="M4 12.15V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2h-3.35"/><path d="M14 2v5a1 1 0 0 0 1 1h5M5 16l-3 3 3 3M9 22l3-3-3-3"/></svg>
+      </span>
+      <span class="md-visually-hidden">View source of this page</span>
     </a>
   
 
@@ -7273,19 +7283,19 @@ differing dimensions (e.g. some on a 3D grid and others on a 4D
 grid), the dataset is split into one table per dimension group.
 The tables are registered under a SQL schema (namespace) named
 <code>name</code> and named <code>&lt;dim1&gt;_&lt;dim2&gt;_...</code> by default::</p>
-<div class="language-text highlight"><pre><span></span><code>ctx.from_dataset('era5', ds, chunks={'time': 24})
-# registers tables: 'era5.time_lat_lon' and
-#                   'era5.time_lat_lon_level'
-ctx.sql('SELECT AVG(temperature_2m) FROM era5.time_lat_lon')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ctx.from_dataset('era5', ds, chunks={'time': 24})
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a># registers tables: 'era5.time_lat_lon' and
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>#                   'era5.time_lat_lon_level'
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>ctx.sql('SELECT AVG(temperature_2m) FROM era5.time_lat_lon')
+</span></code></pre></div>
 <p>Use <code>table_names</code> to override the name for specific dimension
 tuples::</p>
-<div class="language-text highlight"><pre><span></span><code>ctx.from_dataset(
-    'era5', ds,
-    table_names={('time', 'lat', 'lon'): 'surface'},
-)
-ctx.sql('SELECT * FROM era5.surface')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ctx.from_dataset(
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    'era5', ds,
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    table_names={('time', 'lat', 'lon'): 'surface'},
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>)
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>ctx.sql('SELECT * FROM era5.surface')
+</span></code></pre></div>
 <p>A Dataset is read lazily, chunk by chunk, as queries run. One
 already in memory (NumPy, not Dask or a lazily opened file) and at
 most 64 MiB as a table is instead a DataFusion in-memory table,
@@ -7295,19 +7305,19 @@ stops being NaN (which reads as NULL) in an in-memory table.</p>
 <p>For datasets with non-Gregorian cftime coordinates (e.g. 360_day,
 julian), a <code>cftime()</code> scalar UDF is automatically registered so
 you can write ergonomic SQL filters::</p>
-<div class="language-text highlight"><pre><span></span><code>ctx.from_dataset("ds360", ds, chunks={"time": 6})
-ctx.sql("SELECT * FROM ds360 WHERE time &gt;= cftime('2000-07-01')")
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ctx.from_dataset("ds360", ds, chunks={"time": 6})
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>ctx.sql("SELECT * FROM ds360 WHERE time &gt;= cftime('2000-07-01')")
+</span></code></pre></div>
 <p>.. note::</p>
-<div class="language-text highlight"><pre><span></span><code>Only one ``cftime()`` UDF is registered per context, using the
-units and calendar of the *first* non-Gregorian coordinate
-encountered. If you register multiple datasets with *different*
-non-Gregorian calendars (e.g. one 360_day and one julian), the
-UDF from the first registration will be used for all subsequent
-``cftime()`` calls and may produce incorrect offsets for the
-other dataset. In that case, create a separate ``Context``
-for each calendar.
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Only one ``cftime()`` UDF is registered per context, using the
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>units and calendar of the *first* non-Gregorian coordinate
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>encountered. If you register multiple datasets with *different*
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>non-Gregorian calendars (e.g. one 360_day and one julian), the
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>UDF from the first registration will be used for all subsequent
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>``cftime()`` calls and may produce incorrect offsets for the
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>other dataset. In that case, create a separate ``Context``
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>for each calendar.
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -7450,13 +7460,13 @@ longer than running. <code>prepare</code> plans the query once, and calling
 the result runs that plan, as <code>jax.jit</code> traces a function once
 and runs the compiled function after that. A call can first write
 new values into the query's tables::</p>
-<div class="language-text highlight"><pre><span></span><code>step = ctx.prepare(
-    "SELECT x.i, SUM(x.v * w.v) AS y "
-    "FROM x JOIN w ON x.j = w.j GROUP BY x.i"
-)
-for weights in trajectory:  # Datasets shaped like w's
-    rows = step(w=weights)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>step = ctx.prepare(
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    "SELECT x.i, SUM(x.v * w.v) AS y "
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    "FROM x JOIN w ON x.j = w.j GROUP BY x.i"
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>)
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>for weights in trajectory:  # Datasets shaped like w's
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    rows = step(w=weights)
+</span></code></pre></div>
 <p>A query that calls <code>grad</code>, <code>vjp</code> or <code>jvp</code> keeps the programs
 ddx builds for them instead. See
 <a class="autorefs autorefs-internal" href="./#xarray_sql.PreparedQuery">PreparedQuery</a> for what a call can
@@ -8489,14 +8499,14 @@ A call raises if a view it reads has been replaced or dropped.</p>
         <p>A pushdown-capable <code>pyarrow.dataset.Dataset</code> view of <code>ds</code>.</p>
 <p>The returned object works anywhere a pyarrow dataset does, keeping
 projection pushdown and coordinate-range chunk pruning::</p>
-<div class="language-text highlight"><pre><span></span><code>import polars as pl
-lf = pl.scan_pyarrow_dataset(xql.arrow_dataset(ds))
-
-import duckdb
-duckdb.connect().register("t", xql.arrow_dataset(ds))
-
-xql.arrow_dataset(ds).to_table(columns=["t2m"], filter=...)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>import polars as pl
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>lf = pl.scan_pyarrow_dataset(xql.arrow_dataset(ds))
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>import duckdb
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>duckdb.connect().register("t", xql.arrow_dataset(ds))
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>xql.arrow_dataset(ds).to_table(columns=["t2m"], filter=...)
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -8738,17 +8748,17 @@ applies the same split the DataFusion and DuckDB adapters do — one
 table per dimension group — and hands back the tables <em>named</em>, ready
 to register on an engine that has no connection object to dispatch
 on::</p>
-<div class="language-text highlight"><pre><span></span><code>tables = xql.arrow_datasets(ds, 'era5', table_names={
-    ('time', 'latitude', 'longitude'): 'surface',
-    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
-})
-
-ctx = pl.SQLContext()
-for table, dataset in tables.items():   # 'era5_surface', ...
-    ctx.register(table, pl.scan_pyarrow_dataset(dataset))
-
-ctx.execute('SELECT AVG("2m_temperature") FROM era5_surface')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tables = xql.arrow_datasets(ds, 'era5', table_names={
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ('time', 'latitude', 'longitude'): 'surface',
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>})
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>ctx = pl.SQLContext()
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>for table, dataset in tables.items():   # 'era5_surface', ...
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    ctx.register(table, pl.scan_pyarrow_dataset(dataset))
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>ctx.execute('SELECT AVG("2m_temperature") FROM era5_surface')
+</span></code></pre></div>
 <p>Dimension coordinates are read once and shared across the returned
 tables, which is a network round-trip saved per dimension per group
 on Zarr-backed stores.</p>
@@ -8946,13 +8956,13 @@ column rather than raising.</p>
 geometry-only predicate reads every chunk; pairing it with range
 conjuncts on the coordinate columns restores pruning. This helper
 renders those conjuncts from a geometry's envelope::</p>
-<div class="language-text highlight"><pre><span></span><code>poly = shapely.from_wkt("POLYGON (...)")
-sql = (
-    f"SELECT avg(risk) FROM eri "
-    f"WHERE {xql.bbox_conjuncts(poly, x='x', y='y')} "
-    f"AND ST_Within(geometry, ST_GeomFromText('{poly.wkt}'))"
-)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>poly = shapely.from_wkt("POLYGON (...)")
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>sql = (
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    f"SELECT avg(risk) FROM eri "
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    f"WHERE {xql.bbox_conjuncts(poly, x='x', y='y')} "
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    f"AND ST_Within(geometry, ST_GeomFromText('{poly.wkt}'))"
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>)
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -9315,9 +9325,9 @@ execution across multiple cores.</p>
   <p>SQL queries with WHERE clauses on dimension columns (time, lat, lon, etc.)
 automatically prune partitions that can't contain matching rows — this is
 called <em>filter pushdown</em>. For example:</p>
-<div class="language-text highlight"><pre><span></span><code># This query will skip loading partitions with time &lt; '2020-02-01'
-result = ctx.sql('SELECT * FROM air WHERE time &gt; "2020-02-01"').collect()
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a># This query will skip loading partitions with time &lt; '2020-02-01'
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>result = ctx.sql('SELECT * FROM air WHERE time &gt; "2020-02-01"').collect()
+</span></code></pre></div>
 <p>Supported operators: <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>BETWEEN</code>, <code>IN</code>, <code>AND</code>, <code>OR</code>.</p>
 </details>
 
@@ -9503,23 +9513,23 @@ query execution. Write your SQL in the engine's own dialect and use
 the engine's extension ecosystem directly — xarray-sql translates the
 data, not the queries.</p>
 <p>Example (DuckDB)::</p>
-<div class="language-text highlight"><pre><span></span><code>import duckdb
-import xarray_sql as xql
-
-con = duckdb.connect()
-xql.register(con, "era5", ds)
-rel = con.sql("SELECT time, AVG(t2m) AS t2m FROM era5 GROUP BY time")
-result = xql.to_dataset(rel, template=ds)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>import duckdb
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>import xarray_sql as xql
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>con = duckdb.connect()
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>xql.register(con, "era5", ds)
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>rel = con.sql("SELECT time, AVG(t2m) AS t2m FROM era5 GROUP BY time")
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>result = xql.to_dataset(rel, template=ds)
+</span></code></pre></div>
 <p>A Dataset whose variables sit on different dimensions is split into
 one table per dimension group. Name those tables with
 <code>table_names</code>, and the same SQL runs on every engine::</p>
-<div class="language-text highlight"><pre><span></span><code>xql.register(con, "era5", ds, table_names={
-    ("time", "latitude", "longitude"): "surface",
-    ("time", "level", "latitude", "longitude"): "atmosphere",
-})
-con.sql("SELECT AVG(temperature) FROM era5.atmosphere")
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>xql.register(con, "era5", ds, table_names={
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    ("time", "latitude", "longitude"): "surface",
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    ("time", "level", "latitude", "longitude"): "atmosphere",
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>})
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>con.sql("SELECT AVG(temperature) FROM era5.atmosphere")
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -9711,10 +9721,10 @@ of the same variables.</p>
         <p>Serve Datasets over Arrow Flight SQL, without copying them.</p>
 <p>Starts a <a class="autorefs autorefs-internal" href="./#xarray_sql.backends.flight.FlightSQLServer">FlightSQLServer</a>
 on a background thread with each Dataset registered under its key::</p>
-<div class="language-text highlight"><pre><span></span><code>server = xql.serve({"era5": ds}, port=8815)
-print(server.uri)   # grpc://127.0.0.1:8815
-server.wait()       # in a script: block until Ctrl+C
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>server = xql.serve({"era5": ds}, port=8815)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>print(server.uri)   # grpc://127.0.0.1:8815
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>server.wait()       # in a script: block until Ctrl+C
+</span></code></pre></div>
 <p>Any Flight SQL client can then query the Datasets; with ADBC,
 <code>xql.to_dataset(cursor, template=ds)</code> turns a result back into a
 labeled Dataset on the client.</p>
@@ -9883,14 +9893,14 @@ labeled Dataset on the client.</p>
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;to_dataset&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;dims&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;template&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;sparsity&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;s1&quot;&gt;&#x27;result&#x27;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;fill_value&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;np&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;nan&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;chunks&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;s1&quot;&gt;&#x27;inherit&#x27;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;)&lt;/span&gt;&lt;/code&gt;" href="./#xarray_sql.ds.XarrayDataFrame.to_dataset">XarrayDataFrame.to_dataset</a>: SQL in, array out, for engines
 xarray-sql does not wrap in a session of its own.</p>
 <p>Example (DuckDB)::</p>
-<div class="language-text highlight"><pre><span></span><code>con = duckdb.connect()
-xql.register(con, "era5", ds)
-rel = con.sql(
-    "SELECT time, lat, lon, AVG(t2m) AS t2m FROM era5 "
-    "GROUP BY time, lat, lon"
-)
-out = xql.to_dataset(rel, template=ds)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>con = duckdb.connect()
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>xql.register(con, "era5", ds)
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>rel = con.sql(
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    "SELECT time, lat, lon, AVG(t2m) AS t2m FROM era5 "
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    "GROUP BY time, lat, lon"
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>)
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>out = xql.to_dataset(rel, template=ds)
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -9955,8 +9965,9 @@ be given.</p>
               <div class="doc-md-description">
                 <p>The source Dataset registered with the engine. Recovers
 metadata the tabular pivot strips (attrs, encoding, non-dim
-coordinates, dim-coord dtype) and provides the <code>dims</code>
-default.</p>
+coordinates, dim-coord dtype), provides the <code>dims</code>
+default, and sets each dimension's coordinate order (see
+the note below).</p>
               </div>
             </td>
             <td>
@@ -10112,7 +10123,22 @@ collected. Requires Polars; only valid with <code>chunks=</code>.</p>
           </tr>
       </tbody>
     </table>
-        <p>Returns:
+
+
+<details class="note" open>
+  <summary>Note</summary>
+  <p>Each dimension sorts descending if <code>template</code> has a 1D monotonic
+decreasing coordinate for it, else ascending. Missing values
+(<code>NaN</code>, <code>NaT</code>, SQL <code>NULL</code>) sort last. This rule holds across
+all engines, <code>chunks=</code> settings, and result sizes, so SQL
+<code>ORDER BY</code> never changes a dimension's order.</p>
+<p>With <code>sparsity="result"</code>, only the sort direction comes from
+<code>template</code>, unless <code>coords="template"</code> is passed on a lazy
+path, which reuses the template's coordinates verbatim. With
+<code>sparsity="template"</code>, the result reindexes to the template's
+exact coordinates. For any other order, call
+<code>out.reindex_like(template)</code> or <code>.isel(...)</code>.</p>
+</details>        <p>Returns:
     An <code>xr.Dataset</code> with <code>dims</code> as dimensions and the remaining
     result columns as data variables: lazily indexed by default
     (in memory for one-shot streams or with <code>max_result_bytes</code>), and
@@ -10189,14 +10215,14 @@ understands three calls in a select list:</p>
   along <code>tangent</code>, pushed forward.</li>
 </ul>
 <p>A gradient-descent step on a parameter table is then one statement::</p>
-<div class="language-text highlight"><pre><span></span><code>WITH pred AS (
-  SELECT x.sample, SUM(x.value * w.val) AS y
-  FROM x JOIN w ON x.feature = w.feature GROUP BY x.sample),
-loss AS (
-  SELECT AVG(power(pred.y - t.value, 2)) AS l
-  FROM pred JOIN t ON pred.sample = t.sample)
-SELECT feature, val - 0.1 * grad(loss, val) AS val FROM w
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>WITH pred AS (
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>  SELECT x.sample, SUM(x.value * w.val) AS y
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>  FROM x JOIN w ON x.feature = w.feature GROUP BY x.sample),
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>loss AS (
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>  SELECT AVG(power(pred.y - t.value, 2)) AS l
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>  FROM pred JOIN t ON pred.sample = t.sample)
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>SELECT feature, val - 0.1 * grad(loss, val) AS val FROM w
+</span></code></pre></div>
 <p>The query being differentiated is ordinary SQL, over tables registered
 with <code>from_dataset</code> or any other way. ddx plans the backward pass in
 <a href="https://substrait.io">Substrait</a>, a portable format for query plans;
@@ -10205,8 +10231,8 @@ DataFusion runs it, and the statement reads what it computed.</p>
 identity whose derivative is zero (JAX's <code>lax.stop_gradient</code>). It is
 registered on every <code>Context</code>. Its typical use is the stable softmax,
 whose shift by the row maximum cancels and so carries no gradient::</p>
-<div class="language-text highlight"><pre><span></span><code>exp(s - ddx_stop_gradient(MAX(s) OVER (PARTITION BY i)))
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>exp(s - ddx_stop_gradient(MAX(s) OVER (PARTITION BY i)))
+</span></code></pre></div>
 <p>A statement that calls none of <code>grad</code>, <code>vjp</code> or <code>jvp</code> is planned
 exactly as it would be without ddx. An expression ddx cannot
 differentiate raises a <code>ddxdb.DdxError</code> subclass naming it, never a
@@ -10420,13 +10446,13 @@ plans the statement.</p>
 <p>Statements that take <code>grad</code> of the same loss share one backward
 pass, so a training step can update each parameter table with its
 own statement and pay for the gradient once::</p>
-<div class="language-text highlight"><pre><span></span><code>steps = xql.ad.sql_all(ctx, [
-    f"WITH loss AS ({LOSS}) "
-    "SELECT i, val - 0.1 * grad(loss, val) AS val FROM w1",
-    f"WITH loss AS ({LOSS}) "
-    "SELECT j, val - 0.1 * grad(loss, val) AS val FROM w2",
-])
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>steps = xql.ad.sql_all(ctx, [
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    f"WITH loss AS ({LOSS}) "
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    "SELECT i, val - 0.1 * grad(loss, val) AS val FROM w1",
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    f"WITH loss AS ({LOSS}) "
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    "SELECT j, val - 0.1 * grad(loss, val) AS val FROM w2",
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>])
+</span></code></pre></div>
 <p>On a <a class="autorefs autorefs-internal" href="./#xarray_sql.Context">Context</a>, each result is an
 <a class="autorefs autorefs-internal" href="./#xarray_sql.ds.XarrayDataFrame">XarrayDataFrame</a>.</p>
 
@@ -11334,8 +11360,7 @@ columns the filter references).</p>
 <p>This is how DataFusion consumes the dataset
 (<code>SessionContext.register_dataset</code> plans one partition per
 fragment and scans them in parallel), and enables the Dask
-pattern <code>from_map(lambda f: f.to_table().to_pandas(),
-ds.get_fragments())</code>.</p>
+pattern <code>from_map(lambda f: f.to_table().to_pandas(), ds.get_fragments())</code>.</p>
 
 
     </div>
@@ -11454,14 +11479,14 @@ accepted and ignored.</p>
         <p>A pushdown-capable <code>pyarrow.dataset.Dataset</code> view of <code>ds</code>.</p>
 <p>The returned object works anywhere a pyarrow dataset does, keeping
 projection pushdown and coordinate-range chunk pruning::</p>
-<div class="language-text highlight"><pre><span></span><code>import polars as pl
-lf = pl.scan_pyarrow_dataset(xql.arrow_dataset(ds))
-
-import duckdb
-duckdb.connect().register("t", xql.arrow_dataset(ds))
-
-xql.arrow_dataset(ds).to_table(columns=["t2m"], filter=...)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>import polars as pl
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>lf = pl.scan_pyarrow_dataset(xql.arrow_dataset(ds))
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>import duckdb
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>duckdb.connect().register("t", xql.arrow_dataset(ds))
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>xql.arrow_dataset(ds).to_table(columns=["t2m"], filter=...)
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -11703,17 +11728,17 @@ applies the same split the DataFusion and DuckDB adapters do — one
 table per dimension group — and hands back the tables <em>named</em>, ready
 to register on an engine that has no connection object to dispatch
 on::</p>
-<div class="language-text highlight"><pre><span></span><code>tables = xql.arrow_datasets(ds, 'era5', table_names={
-    ('time', 'latitude', 'longitude'): 'surface',
-    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
-})
-
-ctx = pl.SQLContext()
-for table, dataset in tables.items():   # 'era5_surface', ...
-    ctx.register(table, pl.scan_pyarrow_dataset(dataset))
-
-ctx.execute('SELECT AVG("2m_temperature") FROM era5_surface')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tables = xql.arrow_datasets(ds, 'era5', table_names={
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ('time', 'latitude', 'longitude'): 'surface',
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>})
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>ctx = pl.SQLContext()
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>for table, dataset in tables.items():   # 'era5_surface', ...
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    ctx.register(table, pl.scan_pyarrow_dataset(dataset))
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>ctx.execute('SELECT AVG("2m_temperature") FROM era5_surface')
+</span></code></pre></div>
 <p>Dimension coordinates are read once and shared across the returned
 tables, which is a network round-trip saved per dimension per group
 on Zarr-backed stores.</p>
@@ -11931,23 +11956,23 @@ query execution. Write your SQL in the engine's own dialect and use
 the engine's extension ecosystem directly — xarray-sql translates the
 data, not the queries.</p>
 <p>Example (DuckDB)::</p>
-<div class="language-text highlight"><pre><span></span><code>import duckdb
-import xarray_sql as xql
-
-con = duckdb.connect()
-xql.register(con, "era5", ds)
-rel = con.sql("SELECT time, AVG(t2m) AS t2m FROM era5 GROUP BY time")
-result = xql.to_dataset(rel, template=ds)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>import duckdb
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>import xarray_sql as xql
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>con = duckdb.connect()
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>xql.register(con, "era5", ds)
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>rel = con.sql("SELECT time, AVG(t2m) AS t2m FROM era5 GROUP BY time")
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>result = xql.to_dataset(rel, template=ds)
+</span></code></pre></div>
 <p>A Dataset whose variables sit on different dimensions is split into
 one table per dimension group. Name those tables with
 <code>table_names</code>, and the same SQL runs on every engine::</p>
-<div class="language-text highlight"><pre><span></span><code>xql.register(con, "era5", ds, table_names={
-    ("time", "latitude", "longitude"): "surface",
-    ("time", "level", "latitude", "longitude"): "atmosphere",
-})
-con.sql("SELECT AVG(temperature) FROM era5.atmosphere")
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>xql.register(con, "era5", ds, table_names={
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    ("time", "latitude", "longitude"): "surface",
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    ("time", "level", "latitude", "longitude"): "atmosphere",
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>})
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>con.sql("SELECT AVG(temperature) FROM era5.atmosphere")
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -12157,10 +12182,10 @@ of the same variables.</p>
         <p>Serve Datasets over Arrow Flight SQL, without copying them.</p>
 <p>Starts a <a class="autorefs autorefs-internal" href="./#xarray_sql.backends.flight.FlightSQLServer">FlightSQLServer</a>
 on a background thread with each Dataset registered under its key::</p>
-<div class="language-text highlight"><pre><span></span><code>server = xql.serve({"era5": ds}, port=8815)
-print(server.uri)   # grpc://127.0.0.1:8815
-server.wait()       # in a script: block until Ctrl+C
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>server = xql.serve({"era5": ds}, port=8815)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>print(server.uri)   # grpc://127.0.0.1:8815
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>server.wait()       # in a script: block until Ctrl+C
+</span></code></pre></div>
 <p>Any Flight SQL client can then query the Datasets; with ADBC,
 <code>xql.to_dataset(cursor, template=ds)</code> turns a result back into a
 labeled Dataset on the client.</p>
@@ -12341,10 +12366,10 @@ memory) into a new table, so only the ingest itself touches the source
 data, and queries afterwards run entirely inside the database.</p>
 <p>Results come back through ADBC's Arrow cursor API, which
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;to_dataset&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;result&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;dims&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;template&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;sparsity&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;s1&quot;&gt;&#x27;result&#x27;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;fill_value&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;np&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;nan&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;chunks&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;coords&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;s1&quot;&gt;&#x27;discover&#x27;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;max_result_bytes&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;spill&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;False&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;)&lt;/span&gt;&lt;/code&gt;" href="./#xarray_sql.to_dataset">xarray_sql.to_dataset</a> accepts directly::</p>
-<div class="language-text highlight"><pre><span></span><code>cur = con.cursor()
-cur.execute("SELECT time, lat, lon, t2m FROM era5 ORDER BY time")
-out = xql.to_dataset(cur, template=ds)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>cur = con.cursor()
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>cur.execute("SELECT time, lat, lon, t2m FROM era5 ORDER BY time")
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>out = xql.to_dataset(cur, template=ds)
+</span></code></pre></div>
 <p>This adapter never imports <code>adbc_driver_manager</code> at runtime —
 detection is by connection type — so ADBC stays a purely optional
 dependency (<code>pip install xarray-sql[adbc]</code> plus a driver package).</p>
@@ -12447,12 +12472,12 @@ single table named <code>name</code>. Mixed-dimension datasets are split
 into one table per dimension group, created in a database schema
 named <code>name</code> so they are queried as <code>name.group</code> — the same
 spelling every other engine uses::</p>
-<div class="language-text highlight"><pre><span></span><code>xql.register(con, 'era5', ds, table_names={
-    ('time', 'latitude', 'longitude'): 'surface',
-    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
-})
-cur.execute('SELECT ... FROM era5.surface')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>xql.register(con, 'era5', ds, table_names={
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ('time', 'latitude', 'longitude'): 'surface',
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>})
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>cur.execute('SELECT ... FROM era5.surface')
+</span></code></pre></div>
 <p>An existing schema is used as is. On databases without schemas
 (SQLite), and for temporary tables, which most drivers cannot
 place in a schema, the groups are created as flat
@@ -12780,23 +12805,23 @@ query execution. Write your SQL in the engine's own dialect and use
 the engine's extension ecosystem directly — xarray-sql translates the
 data, not the queries.</p>
 <p>Example (DuckDB)::</p>
-<div class="language-text highlight"><pre><span></span><code>import duckdb
-import xarray_sql as xql
-
-con = duckdb.connect()
-xql.register(con, "era5", ds)
-rel = con.sql("SELECT time, AVG(t2m) AS t2m FROM era5 GROUP BY time")
-result = xql.to_dataset(rel, template=ds)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>import duckdb
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>import xarray_sql as xql
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>con = duckdb.connect()
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>xql.register(con, "era5", ds)
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>rel = con.sql("SELECT time, AVG(t2m) AS t2m FROM era5 GROUP BY time")
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>result = xql.to_dataset(rel, template=ds)
+</span></code></pre></div>
 <p>A Dataset whose variables sit on different dimensions is split into
 one table per dimension group. Name those tables with
 <code>table_names</code>, and the same SQL runs on every engine::</p>
-<div class="language-text highlight"><pre><span></span><code>xql.register(con, "era5", ds, table_names={
-    ("time", "latitude", "longitude"): "surface",
-    ("time", "level", "latitude", "longitude"): "atmosphere",
-})
-con.sql("SELECT AVG(temperature) FROM era5.atmosphere")
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>xql.register(con, "era5", ds, table_names={
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    ("time", "latitude", "longitude"): "surface",
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    ("time", "level", "latitude", "longitude"): "atmosphere",
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>})
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>con.sql("SELECT AVG(temperature) FROM era5.atmosphere")
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -13152,8 +13177,7 @@ where DataFusion's Python bindings are unavailable (e.g. Pyodide).</p>
 <p>Registers a lazy <code>xarray.Dataset</code> on a <code>duckdb.DuckDBPyConnection</code>
 as an <a class="autorefs autorefs-internal" href="./#xarray_sql.backends.pyarrow.XarrayPushdownDataset">XarrayPushdownDataset</a>:
 DuckDB classifies it with a real <code>isinstance</code> check against
-<code>pyarrow.dataset.Dataset</code> and calls <code>scanner(columns=[...],
-filter=&lt;pyarrow.compute.Expression&gt;)</code> once per query, giving
+<code>pyarrow.dataset.Dataset</code> and calls <code>scanner(columns=[...], filter=&lt;pyarrow.compute.Expression&gt;)</code> once per query, giving
 projection pushdown, coordinate-range chunk pruning, and prefetched
 parallel production (see <a class="autorefs autorefs-internal" title="&lt;code&gt;pyarrow&lt;/code&gt;" href="./#xarray_sql.backends.pyarrow">xarray_sql.backends.pyarrow</a>).</p>
 <p>This adapter never imports the <code>duckdb</code> package at runtime — detection
@@ -13263,12 +13287,12 @@ single table named <code>name</code>. Mixed-dimension datasets are split
 into one table per dimension group, named after the group's
 dimensions joined by underscores unless <code>table_names</code> gives the
 group a name of its own::</p>
-<div class="language-text highlight"><pre><span></span><code>xql.register(con, 'era5', ds, table_names={
-    ('time', 'latitude', 'longitude'): 'surface',
-    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
-})
-con.sql('SELECT ... FROM era5.surface')   # or era5_surface
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>xql.register(con, 'era5', ds, table_names={
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ('time', 'latitude', 'longitude'): 'surface',
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>})
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>con.sql('SELECT ... FROM era5.surface')   # or era5_surface
+</span></code></pre></div>
 <p>Each group is registered under the flat name <code>&lt;name&gt;_&lt;group&gt;</code>
 and mirrored as a view <code>&lt;name&gt;.&lt;group&gt;</code> in a DuckDB schema, so
 the dotted spelling the DataFusion adapter uses queries the same
@@ -13498,8 +13522,7 @@ columns the filter references).</p>
 <p>This is how DataFusion consumes the dataset
 (<code>SessionContext.register_dataset</code> plans one partition per
 fragment and scans them in parallel), and enables the Dask
-pattern <code>from_map(lambda f: f.to_table().to_pandas(),
-ds.get_fragments())</code>.</p>
+pattern <code>from_map(lambda f: f.to_table().to_pandas(), ds.get_fragments())</code>.</p>
 
 
     </div>
@@ -13635,14 +13658,14 @@ session over the same lazy tables
 Flight SQL client — ADBC's Flight SQL driver in Python, R, Go, or Java,
 the Flight SQL JDBC and ODBC drivers, and the SQL tools built on them —
 can query the Dataset without a copy::</p>
-<div class="language-text highlight"><pre><span></span><code>server = xql.serve({"era5": ds}, port=8815)
-
-# elsewhere
-import adbc_driver_flightsql.dbapi as flight_sql
-con = flight_sql.connect("grpc://server-host:8815")
-cur = con.cursor()
-cur.execute("SELECT AVG(t2m) FROM era5 WHERE time &gt;= '2020-01-01'")
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>server = xql.serve({"era5": ds}, port=8815)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a># elsewhere
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>import adbc_driver_flightsql.dbapi as flight_sql
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>con = flight_sql.connect("grpc://server-host:8815")
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>cur = con.cursor()
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>cur.execute("SELECT AVG(t2m) FROM era5 WHERE time &gt;= '2020-01-01'")
+</span></code></pre></div>
 <p>Queries keep partition pruning on dimension predicates and projection
 pushdown: only the chunks and variables a query touches are read from
 the source, only while it runs, and results stream back as Arrow record
@@ -14244,10 +14267,10 @@ indefinitely.</p>
         <p>Serve Datasets over Arrow Flight SQL, without copying them.</p>
 <p>Starts a <a class="autorefs autorefs-internal" href="./#xarray_sql.backends.flight.FlightSQLServer">FlightSQLServer</a>
 on a background thread with each Dataset registered under its key::</p>
-<div class="language-text highlight"><pre><span></span><code>server = xql.serve({"era5": ds}, port=8815)
-print(server.uri)   # grpc://127.0.0.1:8815
-server.wait()       # in a script: block until Ctrl+C
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>server = xql.serve({"era5": ds}, port=8815)
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>print(server.uri)   # grpc://127.0.0.1:8815
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>server.wait()       # in a script: block until Ctrl+C
+</span></code></pre></div>
 <p>Any Flight SQL client can then query the Datasets; with ADBC,
 <code>xql.to_dataset(cursor, template=ds)</code> turns a result back into a
 labeled Dataset on the client.</p>
@@ -14693,8 +14716,7 @@ columns the filter references).</p>
 <p>This is how DataFusion consumes the dataset
 (<code>SessionContext.register_dataset</code> plans one partition per
 fragment and scans them in parallel), and enables the Dask
-pattern <code>from_map(lambda f: f.to_table().to_pandas(),
-ds.get_fragments())</code>.</p>
+pattern <code>from_map(lambda f: f.to_table().to_pandas(), ds.get_fragments())</code>.</p>
 
 
     </div>
@@ -14813,14 +14835,14 @@ accepted and ignored.</p>
         <p>A pushdown-capable <code>pyarrow.dataset.Dataset</code> view of <code>ds</code>.</p>
 <p>The returned object works anywhere a pyarrow dataset does, keeping
 projection pushdown and coordinate-range chunk pruning::</p>
-<div class="language-text highlight"><pre><span></span><code>import polars as pl
-lf = pl.scan_pyarrow_dataset(xql.arrow_dataset(ds))
-
-import duckdb
-duckdb.connect().register("t", xql.arrow_dataset(ds))
-
-xql.arrow_dataset(ds).to_table(columns=["t2m"], filter=...)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>import polars as pl
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>lf = pl.scan_pyarrow_dataset(xql.arrow_dataset(ds))
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>import duckdb
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>duckdb.connect().register("t", xql.arrow_dataset(ds))
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>xql.arrow_dataset(ds).to_table(columns=["t2m"], filter=...)
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -15062,17 +15084,17 @@ applies the same split the DataFusion and DuckDB adapters do — one
 table per dimension group — and hands back the tables <em>named</em>, ready
 to register on an engine that has no connection object to dispatch
 on::</p>
-<div class="language-text highlight"><pre><span></span><code>tables = xql.arrow_datasets(ds, 'era5', table_names={
-    ('time', 'latitude', 'longitude'): 'surface',
-    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
-})
-
-ctx = pl.SQLContext()
-for table, dataset in tables.items():   # 'era5_surface', ...
-    ctx.register(table, pl.scan_pyarrow_dataset(dataset))
-
-ctx.execute('SELECT AVG("2m_temperature") FROM era5_surface')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>tables = xql.arrow_datasets(ds, 'era5', table_names={
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    ('time', 'latitude', 'longitude'): 'surface',
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    ('time', 'level', 'latitude', 'longitude'): 'atmosphere',
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>})
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>ctx = pl.SQLContext()
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>for table, dataset in tables.items():   # 'era5_surface', ...
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    ctx.register(table, pl.scan_pyarrow_dataset(dataset))
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>ctx.execute('SELECT AVG("2m_temperature") FROM era5_surface')
+</span></code></pre></div>
 <p>Dimension coordinates are read once and shared across the returned
 tables, which is a network round-trip saved per dimension per group
 on Zarr-backed stores.</p>
@@ -15526,8 +15548,8 @@ encoded units such as days would truncate times like noon.</p>
 
         <p>Create a DataFusion scalar UDF that converts date strings to int64 offsets.</p>
 <p>This enables ergonomic SQL filtering on non-Gregorian cftime columns::</p>
-<div class="language-text highlight"><pre><span></span><code>SELECT * FROM ds360 WHERE time &gt; cftime('0500-01-01')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>SELECT * FROM ds360 WHERE time &gt; cftime('0500-01-01')
+</span></code></pre></div>
 <p>The UDF parses the input string as a cftime datetime in the given
 calendar system and returns the corresponding int64 offset in the
 specified units.</p>
@@ -16318,9 +16340,9 @@ function must return a Pandas DataFrame.</p>
 <p>Variables that share dimensions can share a table; each distinct
 dimension tuple becomes its own table when a mixed-dimension Dataset
 is registered::</p>
-<div class="language-text highlight"><pre><span></span><code>("time", "lat", "lon"):          ["temperature_2m", "wind_speed"],
-("time", "lat", "lon", "level"): ["pressure", "humidity"]
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>("time", "lat", "lon"):          ["temperature_2m", "wind_speed"],
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>("time", "lat", "lon", "level"): ["pressure", "humidity"]
+</span></code></pre></div>
 
 
     </div>
@@ -17175,10 +17197,12 @@ dims (pass <code>dims</code> explicitly then).</p>
             <td>
               <div class="doc-md-description">
                 <p>Source to recover metadata (attrs, encoding, non-dim
-coordinates, dim-coord dtype) from. Either an <code>xr.Dataset</code>
-used directly, or the name of a registered table (e.g.
-<code>"era5.surface"</code>) whose Dataset is looked up. When <code>None</code>
-and exactly one Dataset is registered, that one is used.</p>
+coordinates, dim-coord dtype) and each dimension's
+coordinate order from (see <code>xarray_sql.to_dataset</code>).
+Either an <code>xr.Dataset</code> used directly, or the name of a
+registered table (e.g. <code>"era5.surface"</code>) whose Dataset
+is looked up. When <code>None</code> and exactly one Dataset is
+registered, that one is used.</p>
               </div>
             </td>
             <td>
@@ -17387,8 +17411,7 @@ extension annotation. Two encodings:</p>
 <ul>
 <li><code>"wkb"</code> (default) — 21-byte WKB points under the <code>geoarrow.wkb</code>
   extension name. DuckDB (&gt;= 1.2, spatial loaded) ingests the column as
-  a native <code>GEOMETRY</code> with the CRS attached, so <code>ST_Within(geometry,
-  ...)</code> works with no <code>ST_Point(x, y)</code> construction in user SQL.</li>
+  a native <code>GEOMETRY</code> with the CRS attached, so <code>ST_Within(geometry, ...)</code> works with no <code>ST_Point(x, y)</code> construction in user SQL.</li>
 <li><code>"point"</code> — GeoArrow native points with <em>separated</em> coordinates
   (<code>struct&lt;x: double, y: double&gt;</code> under <code>geoarrow.point</code>): the
   child arrays are the coordinate columns themselves, no per-row
@@ -17456,13 +17479,13 @@ correct tag for plain longitude/latitude grids.</p>
 geometry-only predicate reads every chunk; pairing it with range
 conjuncts on the coordinate columns restores pruning. This helper
 renders those conjuncts from a geometry's envelope::</p>
-<div class="language-text highlight"><pre><span></span><code>poly = shapely.from_wkt("POLYGON (...)")
-sql = (
-    f"SELECT avg(risk) FROM eri "
-    f"WHERE {xql.bbox_conjuncts(poly, x='x', y='y')} "
-    f"AND ST_Within(geometry, ST_GeomFromText('{poly.wkt}'))"
-)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>poly = shapely.from_wkt("POLYGON (...)")
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>sql = (
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    f"SELECT avg(risk) FROM eri "
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    f"WHERE {xql.bbox_conjuncts(poly, x='x', y='y')} "
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    f"AND ST_Within(geometry, ST_GeomFromText('{poly.wkt}'))"
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>)
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -17693,8 +17716,7 @@ output chunk's access reads only the source chunks it maps onto.</p>
     <div class="doc doc-contents ">
 
         <p>One dimension's window: <code>("range", lo, hi)</code> (inclusive bounds; the
-requested coordinate positions are contiguous) or <code>("values", array,
-None)</code> (explicit value list, for stepped/fancy indexers).</p>
+requested coordinate positions are contiguous) or <code>("values", array, None)</code> (explicit value list, for stepped/fancy indexers).</p>
 <p>The payload stays <code>Any</code>: the values are coordinate scalars handed to
 the engine's typed expression API, which does the comparing — Python
 never orders them, and a concrete union over coordinate dtypes
@@ -18382,11 +18404,11 @@ transforms as a scalar function — PostGIS and DuckDB-spatial both call it
 point's new coordinate depends only on its own old coordinate. This
 module brings the same capability to xarray-sql as a vectorized scalar
 UDF over Arrow arrays::</p>
-<div class="language-text highlight"><pre><span></span><code>SELECT x, y,
-       reproject(x, y, 'EPSG:32610', 'EPSG:4326')['x'] AS lon,
-       reproject(x, y, 'EPSG:32610', 'EPSG:4326')['y'] AS lat
-FROM grid
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>SELECT x, y,
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>       reproject(x, y, 'EPSG:32610', 'EPSG:4326')['x'] AS lon,
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>       reproject(x, y, 'EPSG:32610', 'EPSG:4326')['y'] AS lat
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>FROM grid
+</span></code></pre></div>
 <p>The CRS pair is part of the <em>query</em>, not baked in at registration time,
 so one registered UDF serves any transform — and, because the arguments
 are ordinary SQL expressions, the CRS may even vary per row (e.g. a
@@ -18480,9 +18502,9 @@ northing/latitude.</p>
 registers it automatically when pyproj is installed). The UDF
 returns a <code>{x, y}</code> struct of destination coordinates, so a query
 selects components with subscripts::</p>
-<div class="language-text highlight"><pre><span></span><code>SELECT reproject(x, y, 'EPSG:32610', 'EPSG:4326')['x'] AS lon
-FROM grid
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>SELECT reproject(x, y, 'EPSG:32610', 'EPSG:4326')['x'] AS lon
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>FROM grid
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -18834,9 +18856,9 @@ execution across multiple cores.</p>
   <p>SQL queries with WHERE clauses on dimension columns (time, lat, lon, etc.)
 automatically prune partitions that can't contain matching rows — this is
 called <em>filter pushdown</em>. For example:</p>
-<div class="language-text highlight"><pre><span></span><code># This query will skip loading partitions with time &lt; '2020-02-01'
-result = ctx.sql('SELECT * FROM air WHERE time &gt; "2020-02-01"').collect()
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a># This query will skip loading partitions with time &lt; '2020-02-01'
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>result = ctx.sql('SELECT * FROM air WHERE time &gt; "2020-02-01"').collect()
+</span></code></pre></div>
 <p>Supported operators: <code>=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>BETWEEN</code>, <code>IN</code>, <code>AND</code>, <code>OR</code>.</p>
 </details>
 
@@ -19078,14 +19100,14 @@ re-execute and are materialized once into a dense in-memory Dataset.</p>
 <a class="autorefs autorefs-internal" title="&lt;code class=&quot;highlight language-python&quot;&gt;&lt;span class=&quot;n&quot;&gt;to_dataset&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;(&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;dims&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;template&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;kc&quot;&gt;None&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;sparsity&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;s1&quot;&gt;&#x27;result&#x27;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;fill_value&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;np&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;.&lt;/span&gt;&lt;span class=&quot;n&quot;&gt;nan&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;,&lt;/span&gt; &lt;span class=&quot;n&quot;&gt;chunks&lt;/span&gt;&lt;span class=&quot;o&quot;&gt;=&lt;/span&gt;&lt;span class=&quot;s1&quot;&gt;&#x27;inherit&#x27;&lt;/span&gt;&lt;span class=&quot;p&quot;&gt;)&lt;/span&gt;&lt;/code&gt;" href="./#xarray_sql.ds.XarrayDataFrame.to_dataset">XarrayDataFrame.to_dataset</a>: SQL in, array out, for engines
 xarray-sql does not wrap in a session of its own.</p>
 <p>Example (DuckDB)::</p>
-<div class="language-text highlight"><pre><span></span><code>con = duckdb.connect()
-xql.register(con, "era5", ds)
-rel = con.sql(
-    "SELECT time, lat, lon, AVG(t2m) AS t2m FROM era5 "
-    "GROUP BY time, lat, lon"
-)
-out = xql.to_dataset(rel, template=ds)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>con = duckdb.connect()
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>xql.register(con, "era5", ds)
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>rel = con.sql(
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    "SELECT time, lat, lon, AVG(t2m) AS t2m FROM era5 "
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    "GROUP BY time, lat, lon"
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>)
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>out = xql.to_dataset(rel, template=ds)
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -19150,8 +19172,9 @@ be given.</p>
               <div class="doc-md-description">
                 <p>The source Dataset registered with the engine. Recovers
 metadata the tabular pivot strips (attrs, encoding, non-dim
-coordinates, dim-coord dtype) and provides the <code>dims</code>
-default.</p>
+coordinates, dim-coord dtype), provides the <code>dims</code>
+default, and sets each dimension's coordinate order (see
+the note below).</p>
               </div>
             </td>
             <td>
@@ -19307,7 +19330,22 @@ collected. Requires Polars; only valid with <code>chunks=</code>.</p>
           </tr>
       </tbody>
     </table>
-        <p>Returns:
+
+
+<details class="note" open>
+  <summary>Note</summary>
+  <p>Each dimension sorts descending if <code>template</code> has a 1D monotonic
+decreasing coordinate for it, else ascending. Missing values
+(<code>NaN</code>, <code>NaT</code>, SQL <code>NULL</code>) sort last. This rule holds across
+all engines, <code>chunks=</code> settings, and result sizes, so SQL
+<code>ORDER BY</code> never changes a dimension's order.</p>
+<p>With <code>sparsity="result"</code>, only the sort direction comes from
+<code>template</code>, unless <code>coords="template"</code> is passed on a lazy
+path, which reuses the template's coordinates verbatim. With
+<code>sparsity="template"</code>, the result reindexes to the template's
+exact coordinates. For any other order, call
+<code>out.reindex_like(template)</code> or <code>.isel(...)</code>.</p>
+</details>        <p>Returns:
     An <code>xr.Dataset</code> with <code>dims</code> as dimensions and the remaining
     result columns as data variables: lazily indexed by default
     (in memory for one-shot streams or with <code>max_result_bytes</code>), and
@@ -19674,19 +19712,19 @@ differing dimensions (e.g. some on a 3D grid and others on a 4D
 grid), the dataset is split into one table per dimension group.
 The tables are registered under a SQL schema (namespace) named
 <code>name</code> and named <code>&lt;dim1&gt;_&lt;dim2&gt;_...</code> by default::</p>
-<div class="language-text highlight"><pre><span></span><code>ctx.from_dataset('era5', ds, chunks={'time': 24})
-# registers tables: 'era5.time_lat_lon' and
-#                   'era5.time_lat_lon_level'
-ctx.sql('SELECT AVG(temperature_2m) FROM era5.time_lat_lon')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ctx.from_dataset('era5', ds, chunks={'time': 24})
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a># registers tables: 'era5.time_lat_lon' and
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>#                   'era5.time_lat_lon_level'
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>ctx.sql('SELECT AVG(temperature_2m) FROM era5.time_lat_lon')
+</span></code></pre></div>
 <p>Use <code>table_names</code> to override the name for specific dimension
 tuples::</p>
-<div class="language-text highlight"><pre><span></span><code>ctx.from_dataset(
-    'era5', ds,
-    table_names={('time', 'lat', 'lon'): 'surface'},
-)
-ctx.sql('SELECT * FROM era5.surface')
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ctx.from_dataset(
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    'era5', ds,
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    table_names={('time', 'lat', 'lon'): 'surface'},
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>)
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>ctx.sql('SELECT * FROM era5.surface')
+</span></code></pre></div>
 <p>A Dataset is read lazily, chunk by chunk, as queries run. One
 already in memory (NumPy, not Dask or a lazily opened file) and at
 most 64 MiB as a table is instead a DataFusion in-memory table,
@@ -19696,19 +19734,19 @@ stops being NaN (which reads as NULL) in an in-memory table.</p>
 <p>For datasets with non-Gregorian cftime coordinates (e.g. 360_day,
 julian), a <code>cftime()</code> scalar UDF is automatically registered so
 you can write ergonomic SQL filters::</p>
-<div class="language-text highlight"><pre><span></span><code>ctx.from_dataset("ds360", ds, chunks={"time": 6})
-ctx.sql("SELECT * FROM ds360 WHERE time &gt;= cftime('2000-07-01')")
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ctx.from_dataset("ds360", ds, chunks={"time": 6})
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>ctx.sql("SELECT * FROM ds360 WHERE time &gt;= cftime('2000-07-01')")
+</span></code></pre></div>
 <p>.. note::</p>
-<div class="language-text highlight"><pre><span></span><code>Only one ``cftime()`` UDF is registered per context, using the
-units and calendar of the *first* non-Gregorian coordinate
-encountered. If you register multiple datasets with *different*
-non-Gregorian calendars (e.g. one 360_day and one julian), the
-UDF from the first registration will be used for all subsequent
-``cftime()`` calls and may produce incorrect offsets for the
-other dataset. In that case, create a separate ``Context``
-for each calendar.
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>Only one ``cftime()`` UDF is registered per context, using the
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>units and calendar of the *first* non-Gregorian coordinate
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>encountered. If you register multiple datasets with *different*
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>non-Gregorian calendars (e.g. one 360_day and one julian), the
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>UDF from the first registration will be used for all subsequent
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>``cftime()`` calls and may produce incorrect offsets for the
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>other dataset. In that case, create a separate ``Context``
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>for each calendar.
+</span></code></pre></div>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -19851,13 +19889,13 @@ longer than running. <code>prepare</code> plans the query once, and calling
 the result runs that plan, as <code>jax.jit</code> traces a function once
 and runs the compiled function after that. A call can first write
 new values into the query's tables::</p>
-<div class="language-text highlight"><pre><span></span><code>step = ctx.prepare(
-    "SELECT x.i, SUM(x.v * w.v) AS y "
-    "FROM x JOIN w ON x.j = w.j GROUP BY x.i"
-)
-for weights in trajectory:  # Datasets shaped like w's
-    rows = step(w=weights)
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>step = ctx.prepare(
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    "SELECT x.i, SUM(x.v * w.v) AS y "
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    "FROM x JOIN w ON x.j = w.j GROUP BY x.i"
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>)
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>for weights in trajectory:  # Datasets shaped like w's
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    rows = step(w=weights)
+</span></code></pre></div>
 <p>A query that calls <code>grad</code>, <code>vjp</code> or <code>jvp</code> keeps the programs
 ddx builds for them instead. See
 <a class="autorefs autorefs-internal" href="./#xarray_sql.PreparedQuery">PreparedQuery</a> for what a call can
@@ -20536,7 +20574,8 @@ A call raises if a view it reads has been replaced or dropped.</p>
       <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["announce.dismiss","content.action.edit","content.action.view","content.code.annotate","content.code.copy","content.tooltips","navigation.footer","navigation.indexes","navigation.instant","navigation.instant.prefetch","navigation.instant.progress","navigation.sections","navigation.top","navigation.tracking","search.highlight","search.share","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"provider":"mike"}}</script>
     
     
-      <script src="../../assets/javascripts/bundle.3cb411a8.min.js"></script>
+      <script src="../../assets/javascripts/bundle.3509a7a6.min.js"></script>
+      
       
     
   </body>
