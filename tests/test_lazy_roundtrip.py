@@ -551,6 +551,11 @@ def test_chunked_windows_over_nanosecond_values(chunk, via, kind):
             from_pandas=False,
         ),
         pa.array(
+            [1.0, 2.0, None, float("nan")],
+            type=pa.float64(),
+            from_pandas=False,
+        ),
+        pa.array(
             [
                 np.datetime64("2021-01-01", "ns"),
                 np.datetime64("2021-01-02", "ns"),
@@ -565,6 +570,7 @@ def test_chunked_windows_over_nanosecond_values(chunk, via, kind):
     ids=[
         "float_null",
         "float_nan",
+        "float_null_and_nan",
         "datetime_nat",
         "string_none",
         "int64_null",

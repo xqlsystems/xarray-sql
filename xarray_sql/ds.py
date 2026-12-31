@@ -880,7 +880,10 @@ def _ordered_like(
     """
     missing = pd.isna(values)
     present = values[~missing]
-    missing_vals = values[missing]
+    # Arrow distinct/unique keeps NULL and IEEE NaN separate, which both
+    # become NaN in NumPy; collapse to one missing coordinate to match
+    # eager pd.unique().
+    missing_vals = values[missing][:1]
     as_timedelta = (
         template is not None
         and dim in template.coords
