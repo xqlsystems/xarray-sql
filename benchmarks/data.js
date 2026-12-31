@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798758146916,
+  "lastUpdate": 1798758278677,
   "repoUrl": "https://github.com/xqlsystems/xarray-sql",
   "entries": {
     "Python benchmarks (pytest-benchmark)": [
@@ -93,6 +93,37 @@ window.BENCHMARK_DATA = {
             "unit": "iter/sec",
             "range": "stddev: 0.0003933399455881685",
             "extra": "mean: 4.21767174336171 msec\nrounds: 113"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "brown.andrewg@gmail.com",
+            "name": "Andrew Gene Brown",
+            "username": "brownag"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1ec0045ef99aa6fcae86e948d65c0a4b2b0c628f",
+          "message": "fix(ds): stop exposing uninitialized memory in sparse integer to_dataset results (#337)\n\nFor #336\n\nWe ran into this when turning filtered `GROUP BY` queries with integer\ncounts (like `COUNT(clay)`) back into grids with `to_dataset()`. Missing\npixels were coming back as random garbage numbers from uninitialized\n`np.empty` memory instead of `NaN` or an error, which made\n`to_dataset()` unsafe to use for sparse integer results.\n\n## Summary\n- Track written cells for integer dtypes (`dtype.kind in (\"i\", \"u\")`,\nexcluding `timedelta64`) in `_scatter_batches_to_ndarray`.\n- Pre-fill `datetime64` and `timedelta64` buffers (`dtype.kind in (\"M\",\n\"m\")`) with `NaT` so sparse temporal/duration results stay typed and\ndefined on both eager and lazy paths.\n- When integer cells are missing:\n- Eager materialization (`lazy=False`, e.g. small `chunks=None` results\nwithout a coordinate template) promotes the variable to `float64` with\n`NaN` in unwritten cells. As with `xarray.DataArray.reindex`/`where`,\n`int64`/`uint64` values beyond `2**53` round to the nearest `float64`.\n- Lazy/chunked reads (`lazy=True`, `SQLBackendArray`) raise `ValueError`\nrecommending `CAST(<var> AS DOUBLE)` (or `chunks=None` for small eager\nresults without a coordinate template).\n- Update `_check_dense_size` in `xarray_sql/roundtrip.py` to budget\nsparse eager integer columns at `float64` item size (8 bytes).\n- Dense integer results keep their original integer dtype on both paths.\n- Other dtypes (e.g. `bool`, object/string) are unchanged.\n\n## Tests\n- Added unit tests in `tests/test_ds.py` covering sparse eager integer\npromotion to `float64` with `NaN`, sparse lazy `ValueError`, dense\n`int64`/`uint32` dtype preservation through the scatter path (eager and\nlazy), and sparse `timedelta64` `NaT` fill (eager and lazy).\n- Added `test_max_result_bytes_accounts_for_sparse_int_promotion` in\n`tests/test_lazy_roundtrip.py`.\n- Verified with `ruff format --check`, `mypy --ignore-missing-imports\nxarray_sql/ds.py xarray_sql/roundtrip.py`, and `pytest` (`669 passed,\n341 skipped, 0 failed`).\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Sparse results now represent missing floating-point values as `NaN`\nand missing date or time values as `NaT`.\n* Sparse integer results use `NaN` in eager mode; lazy access raises an\nerror when missing values cannot be represented. Fully populated results\nretain their integer types.\n* Dense reconstruction size limits now account for the larger memory\nneeded when sparse integer results contain missing values.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->",
+          "timestamp": "2026-12-31T15:02:21-08:00",
+          "tree_id": "8c0b5ed7c6b5a3f03f666f8ce6e8846458442f07",
+          "url": "https://github.com/xqlsystems/xarray-sql/commit/1ec0045ef99aa6fcae86e948d65c0a4b2b0c628f"
+        },
+        "date": 1798758278120,
+        "tool": "pytest",
+        "benches": [
+          {
+            "name": "tests/test_benchmarks.py::test_groupby_mean_over_time",
+            "value": 238.30334794661414,
+            "unit": "iter/sec",
+            "range": "stddev: 0.0002121721068441944",
+            "extra": "mean: 4.196332148149361 msec\nrounds: 81"
           }
         ]
       }
