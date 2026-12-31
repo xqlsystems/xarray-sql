@@ -1320,12 +1320,16 @@ into "Table ... does not exist". Registering on any file-backed
 connection therefore warns and leaves the flat <code>name_group</code> tables,
 which are always registered and always work; the dotted spelling is
 only mirrored on in-memory connections.</p>
-<p>This is about <em>DuckDB's own</em> database file (<code>duckdb.connect("x.db")</code>
-vs. <code>duckdb.connect()</code>), checked via <code>PRAGMA database_list</code> — not
-about where the xarray Dataset's data lives. A Dataset backed by local
-NetCDF, remote Zarr, or plain in-memory arrays is all the same
-<code>con.register</code>-ed Python object either way; only the <em>connection's</em>
-catalog file, if any, decides whether the view would dangle.</p>
+<p>This is about the <em>current</em> DuckDB database of the connection
+(<code>duckdb.connect("x.db")</code> vs. <code>duckdb.connect()</code>, or a database
+selected with <code>USE</code>), checked via <code>duckdb_databases()</code> and
+<code>current_database()</code> — not about where the xarray Dataset's data lives.
+Attached databases do not decide: an in-memory session with a
+file-backed database attached via <code>ATTACH</code> still mirrors into the
+current in-memory catalog. A Dataset backed by local NetCDF, remote
+Zarr, or plain in-memory arrays is all the same <code>con.register</code>-ed
+Python object either way; only the <em>current</em> catalog, if file-backed
+or non-local, decides whether the view would dangle.</p>
 <h3 id="geometry-on-a-mixed-dimension-dataset-skips-groups-without-those-dims"><code>geometry=</code> on a mixed-dimension Dataset skips groups without those dims<a class="headerlink" href="#geometry-on-a-mixed-dimension-dataset-skips-groups-without-those-dims" title="Permanent link">&para;</a></h3>
 <p><code>arrow_datasets(ds, table_names=..., geometry=(x_dim, y_dim))</code> forwards
 <code>geometry</code> to every returned table, but a mixed-dimension Dataset can
