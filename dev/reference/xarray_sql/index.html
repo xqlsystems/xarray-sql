@@ -17019,6 +17019,18 @@ discovery missed a value.</p>
               </div>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td>
+                  <code><span title="ValueError">ValueError</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>when an integer variable has cells with no result row
+in the requested chunk (a lazy integer array cannot represent
+missing values as <code>NaN</code> without changing its fixed dtype).</p>
+              </div>
+            </td>
+          </tr>
       </tbody>
     </table>
         <p>Constructed by <code>_build_lazy_scan</code>; users should not instantiate
