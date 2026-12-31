@@ -385,6 +385,20 @@ def test_max_result_bytes_guards_dense_blowup(registered):
         xql.to_dataset(diag, dims=["a", "b"], max_result_bytes=10_000_000)
 
 
+def test_max_result_bytes_accounts_for_sparse_int_promotion():
+    # 1,000 diagonal int8 rows -> 1,000,000 cells: 1 MB as int8, 8 MB once
+    # promoted to float64 with NaN. The dense-size check must catch it.
+    diag = pa.table(
+        {
+            "a": np.arange(1000.0),
+            "b": np.arange(1000.0),
+            "v": np.ones(1000, dtype=np.int8),
+        }
+    )
+    with pytest.raises(ValueError, match="dense reconstruction"):
+        xql.to_dataset(diag, dims=["a", "b"], max_result_bytes=2_000_000)
+
+
 def test_duckdb_spill_chunked_round_trip(source, registered, tmp_path):
     con, reads = registered
     rel = con.sql("SELECT * FROM t")
