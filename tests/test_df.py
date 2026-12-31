@@ -848,3 +848,17 @@ class TestGroupVarsByDims:
         )
         groups = group_vars_by_dims(ds)
         assert groups == {("x",): ["v"]}
+
+
+def test_big_endian_data_var_and_coord_batches():
+    ds = xr.Dataset(
+        {"w": (("a",), np.array([1.5, 2.5, 3.5], dtype=">f8"))},
+        coords={"a": np.array([0, 1, 2], dtype=">i8")},
+    )
+    schema = _parse_schema(ds)
+    batch = dataset_to_record_batch(ds, schema)
+    assert batch.num_rows == 3
+    assert batch.column("w").to_pylist() == [1.5, 2.5, 3.5]
+    batches = list(iter_record_batches(ds, schema))
+    assert sum(b.num_rows for b in batches) == 3
+    assert batches[0].column("w").to_pylist() == [1.5, 2.5, 3.5]
