@@ -42,9 +42,11 @@ Pick your engine:
     - *Symptom:* materializing two relations derived from the same
       base concurrently raises `InvalidInputException` (they share
       pending-query state upstream).
-    - *What the library does:* the round-trip handle serializes every
-      engine call on one dedicated thread. Nothing to do on your
-      side — documented so the serialization is not mistaken for a
+    - *What the library does:* each round-trip handle serializes its own
+      engine calls on one dedicated thread (use `con.cursor()` as above
+      when evaluating multiple chunked Datasets from the same connection
+      concurrently). Documented so the per-handle serialization is not
+      mistaken for a
       missing optimization.
 
     **GeoArrow-native points are not consumed.**

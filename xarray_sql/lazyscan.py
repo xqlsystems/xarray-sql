@@ -202,14 +202,17 @@ class DuckDBHandle:
         weakref.finalize(self, runner.shutdown, wait=False, cancel_futures=True)
 
     def _run(self, fn: Any, *, allow_during_stream: bool = False) -> Any:
-        if self._streaming and not allow_during_stream:
-            raise RuntimeError(
-                "cannot execute another DuckDB operation on this handle "
-                "while a stream() is active"
-            )
-        if self._runner is None or threading.get_ident() == self._thread_id:
+        def guarded() -> Any:
+            if self._streaming and not allow_during_stream:
+                raise RuntimeError(
+                    "cannot execute another DuckDB operation on this handle "
+                    "while a stream() is active"
+                )
             return fn()
-        future = self._runner.submit(fn)
+
+        if self._runner is None or threading.get_ident() == self._thread_id:
+            return guarded()
+        future = self._runner.submit(guarded)
         try:
             return future.result()
         except BaseException:
@@ -285,14 +288,22 @@ class DuckDBHandle:
         """
         import duckdb
 
-        reader = self._run(
-            lambda: self._to_arrow_reader(
+        def open_reader() -> pa.RecordBatchReader:
+            r = self._to_arrow_reader(
                 self._rel.project(
                     *(duckdb.ColumnExpression(n) for n in columns)
                 )
             )
-        )
-        self._streaming = True
+            self._streaming = True
+            return r
+
+        def close_reader() -> None:
+            try:
+                reader.close()
+            finally:
+                self._streaming = False
+
+        reader = self._run(open_reader)
         try:
             batches = iter(reader)
             while (
@@ -303,13 +314,10 @@ class DuckDBHandle:
                 yield batch
         finally:
             try:
-                try:
-                    self._run(reader.close, allow_during_stream=True)
-                except RuntimeError:
-                    # Executor already shut down at interpreter exit.
-                    reader.close()
-            finally:
-                self._streaming = False
+                self._run(close_reader, allow_during_stream=True)
+            except RuntimeError:
+                # Executor already shut down at interpreter exit.
+                close_reader()
 
     def spill_parquet(self, path: str) -> None:
         def run() -> None:
