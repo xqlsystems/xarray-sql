@@ -170,12 +170,13 @@ def _duckdb_source_scan() -> Iterator[bool]:
     nested ``DuckDBHandle`` calls run on the nested lock instead of queuing
     behind the outer query and deadlocking.
     """
-    depth = getattr(_scan_state, "depth", 0)
-    _scan_state.depth = depth + 1
+    prev = getattr(_scan_state, "nested", False)
+    nested = prev or _duckdb_runner.is_busy
+    _scan_state.nested = nested
     try:
-        yield _duckdb_runner.is_busy
+        yield nested
     finally:
-        _scan_state.depth = depth
+        _scan_state.nested = prev
 
 
 class _DuckDBRunner:
@@ -256,6 +257,11 @@ class _DuckDBRunner:
         claim_token: object | None = None,
     ) -> Any:
         def tracked() -> Any:
+            if self._active_tasks == 0:
+                # Drain any in-flight nested prefetch from an early-stopped
+                # outer scan before starting a new top-level DuckDB query.
+                with self._nested_lock:
+                    pass
             self._active_tasks += 1
             try:
                 return fn()
@@ -405,7 +411,7 @@ class DuckDBHandle:
             with self._nested_lock:
                 return fn()
 
-        if getattr(_scan_state, "depth", 0) > 0 and _duckdb_runner.is_busy:
+        if getattr(_scan_state, "nested", False):
             return _duckdb_runner.run_nested(locked)
         return _duckdb_runner.run(locked)
 

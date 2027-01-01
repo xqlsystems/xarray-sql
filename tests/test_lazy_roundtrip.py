@@ -528,6 +528,42 @@ def test_duckdb_nested_lazy_dataset_across_connections(source, inner_chunks):
         con_a.close()
 
 
+def test_duckdb_early_stop_nested_scan_does_not_overlap_second_handle(source):
+    # Stopping an outer nested scan early (LIMIT) can leave a prefetch
+    # thread in flight on connection A; an immediate query on connection A
+    # through a second handle must drain that nested read instead of
+    # overlapping on the same connection.
+    duckdb = pytest.importorskip("duckdb")
+
+    con_a = duckdb.connect()
+    con_b = duckdb.connect()
+    try:
+        con_a.register("src", XarrayPushdownDataset(source, {"time": 10}))
+        con_a.execute("CREATE TABLE native_t AS SELECT * FROM src")
+        ds_a = xql.to_dataset(
+            con_a.sql("SELECT * FROM native_t"),
+            template=source,
+            chunks=None,
+            coords="template",
+        )
+        con_b.register(
+            "nested", XarrayPushdownDataset(ds_a, {"time": 10}, prefetch=4)
+        )
+        for _ in range(5):
+            assert (
+                len(con_b.sql("SELECT * FROM nested LIMIT 1").fetchall()) == 1
+            )
+            ds_a2 = xql.to_dataset(
+                con_a.sql("SELECT * FROM native_t"),
+                template=source,
+                chunks={"time": 20},
+            )
+            xr.testing.assert_allclose(ds_a2.compute(), source)
+    finally:
+        con_b.close()
+        con_a.close()
+
+
 def test_duckdb_chunked_concurrent_with_cursor_to_dataset(source, registered):
     # A background thread running default chunks=None to_dataset (which
     # streams batches) on its own cursor must not break a concurrent
