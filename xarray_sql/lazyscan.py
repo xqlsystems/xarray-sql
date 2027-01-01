@@ -28,6 +28,7 @@ output chunk's access reads only the source chunks it maps onto.
 
 from __future__ import annotations
 
+import threading
 import weakref
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -79,12 +80,6 @@ def _plain(value: Any) -> Any:
 class LazyResultHandle(Protocol):
     """A re-executable query result (see module docstring)."""
 
-    supports_chunked: bool = True
-    """Whether fetch() may be driven from consumer worker threads (the
-    chunked reconstruction). Handles for engines that cannot safely
-    re-execute under foreign threads set this False; the eager path
-    remains available."""
-
     def schema(self) -> pa.Schema: ...
 
     def distinct(self, column: str) -> np.ndarray: ...
@@ -104,8 +99,6 @@ class LazyResultHandle(Protocol):
 
 class DataFusionHandle:
     """Handle over a ``datafusion.DataFrame``."""
-
-    supports_chunked = True
 
     def __init__(self, df: Any) -> None:
         self._df = df
@@ -172,55 +165,59 @@ class DuckDBHandle:
     module docstring requires of every handle. Predicates are built
     with DuckDB's typed expression API, never rendered SQL text.
 
-    Every engine call runs on one dedicated thread owned by the handle.
-    A relation is bound to one connection, and a query over a table
+    Every engine call runs on one dedicated thread owned by the handle,
+    including building derived relations: ``filter`` and ``project``
+    bind against the connection and take its lock. A query over a table
     registered through xarray-sql re-enters Python from DuckDB's
-    execution threads (the Arrow scan callback); driving such queries
-    directly from several consumer threads at once (dask computing
-    output chunks of a lazy round-trip) deadlocks between the
-    connection's serialization, the callback's need for the GIL, and
-    the consumer pool's own thread management. Funnelling execution
-    through a single pre-started thread reproduces the topology that is
-    known safe — one thread inside the engine, every other thread
-    parked on a GIL-releasing wait.
-    """
-
-    supports_chunked = False
-    """Chunked (lazy) reconstruction is disabled for DuckDB relations.
-
-    Windows of a chunked round-trip re-execute the relation from the
-    consumer's worker threads (dask). A DuckDB query whose source is a
-    Python-callback Arrow scan (any table registered through xarray-sql)
-    intermittently deadlocks inside duckdb-python/CPython when other
-    Python threads start or stop during execution — reproduced on
-    duckdb 1.4-1.5 / CPython 3.12 / macOS at ~50% of runs, regardless
-    of ``SET threads=1``, connection serialization, or pool pre-warming.
-    Until that upstream race is fixed, chunked DuckDB round-trips fail
-    fast instead of hanging; the eager path (and every other handle
-    operation) runs on one dedicated thread and is unaffected.
+    execution threads (the Arrow scan callback) and needs the GIL, so a
+    consumer thread (dask computing output chunks) that touched the
+    connection while holding the GIL would deadlock against a running
+    scan. With every call on one thread, no other thread enters the
+    engine, and consumer threads only wait on a GIL-releasing future.
     """
 
     def __init__(self, rel: Any) -> None:
         self._rel = rel
+        self._schema: pa.Schema | None = None
+        self._streaming = False
         self._runner: ThreadPoolExecutor | None = None
+        self._thread_id: int | None = None
         if not _CAN_START_THREADS:
             # Single-threaded interpreters (Pyodide) have no other
             # threads to deadlock against; run engine calls inline.
             return
-        self._runner = ThreadPoolExecutor(max_workers=1)
-        self._runner.submit(lambda: None).result()  # start the thread now
+        runner = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="xarray-sql-duckdb"
+        )
+        try:
+            self._thread_id = runner.submit(threading.get_ident).result()
+        except BaseException:
+            runner.shutdown(wait=False)
+            raise
+        self._runner = runner
         # Stop the dedicated engine thread when the handle dies; it
         # would otherwise linger for the life of the process, one per
         # discarded handle. The callback is bound to the executor, not
         # the handle, so the finalizer holds no reference back to self.
-        weakref.finalize(
-            self, self._runner.shutdown, wait=False, cancel_futures=True
-        )
+        weakref.finalize(self, runner.shutdown, wait=False, cancel_futures=True)
 
-    def _run(self, fn: Any) -> Any:
-        if self._runner is None:
+    def _run(self, fn: Any, *, allow_during_stream: bool = False) -> Any:
+        def guarded() -> Any:
+            if self._streaming and not allow_during_stream:
+                raise RuntimeError(
+                    "cannot execute another DuckDB operation on this handle "
+                    "while a stream() is active"
+                )
             return fn()
-        return self._runner.submit(fn).result()
+
+        if self._runner is None or threading.get_ident() == self._thread_id:
+            return guarded()
+        future = self._runner.submit(guarded)
+        try:
+            return future.result()
+        except BaseException:
+            future.cancel()
+            raise
 
     @staticmethod
     def _to_arrow_table(rel: Any) -> pa.Table:
@@ -235,9 +232,14 @@ class DuckDBHandle:
         return rel.fetch_record_batch()  # duckdb < 1.5
 
     def schema(self) -> pa.Schema:
-        return self._run(
-            lambda: self._to_arrow_table(self._rel.limit(0)).schema
-        )
+        if self._schema is None:
+            self._schema = cast(
+                pa.Schema,
+                self._run(
+                    lambda: self._to_arrow_table(self._rel.limit(0)).schema
+                ),
+            )
+        return self._schema
 
     def distinct(self, column: str) -> np.ndarray:
         import duckdb
@@ -267,13 +269,16 @@ class DuckDBHandle:
             else:
                 p = c.isin(*(duckdb.ConstantExpression(_plain(v)) for v in a))
             predicate = p if predicate is None else predicate & p
-        rel = self._rel if predicate is None else self._rel.filter(predicate)
-        rel = rel.project(*(duckdb.ColumnExpression(n) for n in columns))
 
-        return cast(
-            list[pa.RecordBatch],
-            self._run(lambda: list(self._to_arrow_reader(rel))),
-        )
+        def run() -> list[pa.RecordBatch]:
+            rel = (
+                self._rel if predicate is None else self._rel.filter(predicate)
+            )
+            rel = rel.project(*(duckdb.ColumnExpression(n) for n in columns))
+            with self._to_arrow_reader(rel) as reader:
+                return list(reader)
+
+        return cast(list[pa.RecordBatch], self._run(run))
 
     def stream(self, columns: list[str]) -> Iterator[pa.RecordBatch]:
         """Execute once, yielding Arrow batches as DuckDB produces them.
@@ -283,21 +288,43 @@ class DuckDBHandle:
         """
         import duckdb
 
-        rel = self._rel.project(*(duckdb.ColumnExpression(n) for n in columns))
-        reader = self._run(lambda: self._to_arrow_reader(rel))
-        batches = iter(reader)
+        def open_reader() -> pa.RecordBatchReader:
+            r = self._to_arrow_reader(
+                self._rel.project(
+                    *(duckdb.ColumnExpression(n) for n in columns)
+                )
+            )
+            self._streaming = True
+            return r
+
+        def close_reader() -> None:
+            try:
+                reader.close()
+            finally:
+                self._streaming = False
+
+        reader = self._run(open_reader)
         try:
-            while (batch := self._run(lambda: next(batches, None))) is not None:
+            batches = iter(reader)
+            while (
+                batch := self._run(
+                    lambda: next(batches, None), allow_during_stream=True
+                )
+            ) is not None:
                 yield batch
         finally:
-            self._run(reader.close)
+            try:
+                self._run(close_reader, allow_during_stream=True)
+            except RuntimeError:
+                # Executor already shut down at interpreter exit.
+                close_reader()
 
     def spill_parquet(self, path: str) -> None:
         def run() -> None:
-            reader = self._to_arrow_reader(self._rel)
-            with pq.ParquetWriter(path, reader.schema) as writer:
-                for batch in reader:
-                    writer.write_batch(batch)
+            with self._to_arrow_reader(self._rel) as reader:
+                with pq.ParquetWriter(path, reader.schema) as writer:
+                    for batch in reader:
+                        writer.write_batch(batch)
 
         self._run(run)
 
@@ -357,8 +384,6 @@ class PolarsHandle:
     never materializes more than the window even when the frame scans
     an out-of-core source.
     """
-
-    supports_chunked = True
 
     def __init__(self, lf: Any) -> None:
         self._lf = lf

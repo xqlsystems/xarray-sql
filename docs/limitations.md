@@ -17,34 +17,36 @@ Pick your engine:
 
 === "DuckDB"
 
-    **Re-executing relations from worker threads deadlocks.**
+    **One connection must not be used from several threads at once.**
 
-    - *Symptom:* a chunked round-trip (`chunks=`) of a DuckDB relation
-      would hang intermittently (~50% of runs) when dask workers
-      re-execute the relation, whenever the query scans a
-      Python-backed table.
-    - *Scope:* duckdb-python 1.4–1.5 with CPython 3.12 (observed on
-      macOS); unaffected by `SET threads=1`, connection-level
-      serialization, or thread-pool pre-warming. The identical
-      topology through Polars never hangs. The deadlock is in the
-      interpreter/engine thread-state interaction, not in xarray-sql.
-    - *What the library does:* `chunks=` on a DuckDB relation raises
-      `NotImplementedError` immediately rather than hanging.
-      `spill=True` provides the chunked path without ever
-      re-executing: the result is streamed once (bounded memory, on
-      the handle's dedicated engine thread) into a temporary Parquet
-      file that windows re-execute against. The unchunked round-trip
-      (`chunks=None`) is unaffected: every access runs on the calling
-      thread.
+    - *Symptom:* on duckdb-python 1.x, two threads that use one
+      connection at the same time can deadlock when the query scans a
+      Python-backed table, such as any table registered through
+      xarray-sql. Building a derived relation (`filter`, `project`)
+      takes the connection's lock while holding the GIL, and the
+      running scan's Arrow callback waits for the GIL while holding
+      that lock. duckdb-python 2.x refuses the second call with
+      `ResourceInUseException` instead.
+    - *What the library does:* the round-trip handle makes every
+      engine call, including building the per-window relation, on
+      one dedicated thread, so a chunked round-trip (`chunks=`) never
+      touches the connection from dask's worker threads.
+    - *What to do:* don't run your own queries on the same connection
+      from another thread while a chunked Dataset is computing, and when
+      evaluating multiple chunked Datasets in one dask graph give each
+      relation its own connection with `con.cursor()` (each handle owns
+      one dedicated thread).
 
     **Derived relations break under concurrent materialization.**
 
     - *Symptom:* materializing two relations derived from the same
       base concurrently raises `InvalidInputException` (they share
       pending-query state upstream).
-    - *What the library does:* the round-trip handle serializes every
-      engine call on one dedicated thread. Nothing to do on your
-      side — documented so the serialization is not mistaken for a
+    - *What the library does:* each round-trip handle serializes its own
+      engine calls on one dedicated thread (use `con.cursor()` as above
+      when evaluating multiple chunked Datasets from the same connection
+      concurrently). Documented so the per-handle serialization is not
+      mistaken for a
       missing optimization.
 
     **GeoArrow-native points are not consumed.**

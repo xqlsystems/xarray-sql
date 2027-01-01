@@ -12,10 +12,7 @@ Polars LazyFrame (or eager DataFrame), or a DataFusion DataFrame; see
 [xarray_sql.lazyscan][] — is lazy by default: data variables are read
 on access by re-executing the engine's query narrowed to the selection.
 Passing ``chunks=`` additionally wraps them in a chunk manager, one
-window per chunk. DuckDB relations refuse the chunked path (a
-thread-safety limitation noted on
-[DuckDBHandle][xarray_sql.lazyscan.DuckDBHandle]); pair them with
-``spill=True`` instead. One-shot Arrow streams have nothing to
+window per chunk. One-shot Arrow streams have nothing to
 re-execute and are materialized once into a dense in-memory Dataset.
 """
 
@@ -53,21 +50,26 @@ def _guarded(batches: Any, max_bytes: int | None) -> list[pa.RecordBatch]:
     size instead of exhausting memory, before the (larger) dense
     reconstruction is even attempted.
     """
-    if max_bytes is None:
-        return list(batches)
-    out: list[pa.RecordBatch] = []
-    total = 0
-    for batch in batches:
-        total += batch.nbytes
-        if total > max_bytes:
-            raise ValueError(
-                f"result exceeded max_result_bytes={max_bytes:,} while "
-                f"materializing (>= {total:,} bytes after "
-                f"{sum(b.num_rows for b in out) + batch.num_rows:,} rows). "
-                "Aggregate further, or reconstruct lazily with chunks=."
-            )
-        out.append(batch)
-    return out
+    try:
+        if max_bytes is None:
+            return list(batches)
+        out: list[pa.RecordBatch] = []
+        total = 0
+        for batch in batches:
+            total += batch.nbytes
+            if total > max_bytes:
+                raise ValueError(
+                    f"result exceeded max_result_bytes={max_bytes:,} while "
+                    f"materializing (>= {total:,} bytes after "
+                    f"{sum(b.num_rows for b in out) + batch.num_rows:,} rows). "
+                    "Aggregate further, or reconstruct lazily with chunks=."
+                )
+            out.append(batch)
+        return out
+    finally:
+        close = getattr(batches, "close", None)
+        if close is not None:
+            close()
 
 
 def _open_stream(result: Any) -> tuple[pa.Schema, Any] | None:
@@ -207,9 +209,8 @@ def to_dataset(
             with ``xr.open_dataset(chunks=None)``: each access
             re-executes the query narrowed to the selection and
             projected to the variable read, so ``.load()`` executes it
-            once per variable. Dask is not required, and DuckDB
-            relations work, since every access runs on the calling
-            thread. Because reads re-execute, the connection must stay
+            once per variable. Dask is not required. Because reads
+            re-execute, the connection must stay
             open while the result is used, later changes to the source
             show through, and a query whose rows vary between runs
             (``LIMIT`` without ``ORDER BY``, random sampling) should be
@@ -222,9 +223,8 @@ def to_dataset(
             re-executing the engine's query narrowed to its coordinate
             range (over a table registered through xarray-sql, that
             filter flows back into chunk pruning at the source).
-            Requires a re-executable ``result`` — a Polars
-            LazyFrame/DataFrame or a DataFusion DataFrame; DuckDB
-            relations refuse the chunked path (add ``spill=True``).
+            Requires a re-executable ``result`` — a DuckDB relation,
+            Polars LazyFrame/DataFrame, or DataFusion DataFrame.
         coords: How the lazy path learns each dimension's coordinate
             values. ``"discover"`` (default) runs one ``DISTINCT`` query
             per dim — correct for any query. ``"template"`` trusts the
@@ -245,10 +245,9 @@ def to_dataset(
         spill: Chunked reconstruction from a one-pass on-disk spill
             instead of per-window re-execution: the result is streamed
             *once* (bounded memory) into a temporary Parquet file, and
-            windows re-execute against that file. This serves the two
-            results the re-execution path cannot — DuckDB relations and
-            one-shot Arrow streams — and trades per-window narrowness
-            for a single full pass plus temporary disk. ``True`` spills
+            windows re-execute against that file. This serves one-shot
+            Arrow streams that cannot re-execute, and trades per-window
+            narrowness for a single full pass plus temporary disk. ``True`` spills
             to the system temp dir; a path spills into that directory.
             The file is removed when the returned Dataset is garbage
             collected. Requires Polars; only valid with ``chunks=``.
@@ -452,9 +451,8 @@ def _to_dataset_lazy(
         coord_arrays = {d: np.asarray(template.coords[d].values) for d in dims}
 
     if chunks is None:
-        # Lazily indexed and unchunked: every access runs on the calling
-        # thread, so even handles that refuse chunking can serve it. A
-        # small result is cheaper to read once than to discover lazily.
+        # Lazily indexed and unchunked. A small result is cheaper to
+        # read once than to discover lazily.
         batches = None
         if coord_arrays is None:
             batches, coord_arrays = _read_or_discover(
@@ -487,19 +485,6 @@ def _to_dataset_lazy(
         )
         return _finish_dataset(
             ds, dims, template, sparsity, fill_value, None, field_types
-        )
-    if not getattr(handle, "supports_chunked", True):
-        raise NotImplementedError(
-            "Chunked reconstruction is not supported for "
-            f"{type(result).__qualname__}: re-executing a DuckDB "
-            "relation from worker threads intermittently deadlocks in "
-            "duckdb-python when the query scans a Python-backed table "
-            "(see xarray_sql.lazyscan.DuckDBHandle.supports_chunked). "
-            "Use chunks=None (lazy and unchunked: each access runs on the "
-            "calling thread), add spill=True to reconstruct from a "
-            "one-pass on-disk spill, or run the query through "
-            "Polars (pl.scan_pyarrow_dataset(xql.arrow_dataset(ds))) "
-            "or a DataFusion context."
         )
     ds = _build_lazy_scan(
         handle,
