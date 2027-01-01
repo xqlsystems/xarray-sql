@@ -56,6 +56,7 @@ from ..df import (
     shared_coord_arrays,
 )
 from ..geometry import GEOMETRY_COLUMN, build_geometry, geometry_field
+from ..lazyscan import _duckdb_source_scan
 from ..reader import XarrayRecordBatchReader
 
 DEFAULT_PREFETCH = 4 if _CAN_START_THREADS else 1
@@ -526,9 +527,13 @@ class XarrayPushdownDataset(pads.Dataset):
                     )
                     rows -= n
                 return out
-            return list(
-                iter_record_batches(base.isel(block), scan_schema, batch_size)
-            )
+            with _duckdb_source_scan() as nested_duckdb:
+                block_ds = base.isel(block)
+                if nested_duckdb and block_ds.chunks:
+                    block_ds = block_ds.compute(scheduler="synchronous")
+                return list(
+                    iter_record_batches(block_ds, scan_schema, batch_size)
+                )
 
         # Estimated pivoted bytes per row: gates admission when a
         # byte budget is set, so peak memory tracks bytes in flight

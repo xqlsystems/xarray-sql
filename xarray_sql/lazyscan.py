@@ -28,6 +28,7 @@ output chunk's access reads only the source chunks it maps onto.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 from collections.abc import Iterator
@@ -156,6 +157,25 @@ class DataFusionHandle:
 
 
 _STREAM_CLOSING = -1
+_scan_state = threading.local()
+
+
+@contextlib.contextmanager
+def _duckdb_source_scan() -> Iterator[bool]:
+    """Mark the current thread as loading a source block for an outer scan.
+
+    Yields ``True`` when the shared DuckDB runner is busy (an outer DuckDB
+    query or stream is active), so callers can evaluate nested Dask blocks
+    synchronously on this thread without mutating global Dask config, and
+    nested ``DuckDBHandle`` calls run on the nested lock instead of queuing
+    behind the outer query and deadlocking.
+    """
+    depth = getattr(_scan_state, "depth", 0)
+    _scan_state.depth = depth + 1
+    try:
+        yield _duckdb_runner.is_busy
+    finally:
+        _scan_state.depth = depth
 
 
 class _DuckDBRunner:
@@ -169,20 +189,34 @@ class _DuckDBRunner:
     """
 
     _lock: threading.Lock
+    _nested_lock: threading.Lock
     _stream_cond: threading.Condition
     _executor: ThreadPoolExecutor | None
     _thread_id: int | None
     _stream_owner: int | None
+    _stream_token: object | None
+    _active_tasks: int
 
     def __init__(self) -> None:
         self.reset_after_fork()
 
     def reset_after_fork(self) -> None:
         self._lock = threading.Lock()
+        self._nested_lock = threading.Lock()
         self._stream_cond = threading.Condition(self._lock)
         self._executor = None
         self._thread_id = None
         self._stream_owner = None
+        self._stream_token = None
+        self._active_tasks = 0
+
+    @property
+    def is_busy(self) -> bool:
+        return self._active_tasks > 0 or self._stream_owner is not None
+
+    def run_nested(self, fn: Any) -> Any:
+        with self._nested_lock:
+            return fn()
 
     def _ensure_started(self) -> tuple[ThreadPoolExecutor, int]:
         if self._executor is None:
@@ -219,8 +253,15 @@ class _DuckDBRunner:
         fn: Any,
         *,
         allow_during_stream: bool = False,
-        claim_stream: bool = False,
+        claim_token: object | None = None,
     ) -> Any:
+        def tracked() -> Any:
+            self._active_tasks += 1
+            try:
+                return fn()
+            finally:
+                self._active_tasks -= 1
+
         caller_id = threading.get_ident()
         if not _CAN_START_THREADS:
             # Single-threaded interpreters (Pyodide) have no other
@@ -228,27 +269,29 @@ class _DuckDBRunner:
             if not allow_during_stream:
                 with self._stream_cond:
                     self._wait_for_stream_locked(caller_id, None)
-                    if claim_stream:
+                    if claim_token is not None:
                         self._stream_owner = caller_id
-            return fn()
+                        self._stream_token = claim_token
+            return tracked()
 
         executor, thread_id = self._ensure_started()
         future: Any = None
         if allow_during_stream:
             if caller_id != thread_id:
-                future = executor.submit(fn)
+                future = executor.submit(tracked)
         else:
             # Hold _stream_cond across the ownership check/claim AND
             # FIFO submission so another thread's open_stream() cannot
             # enqueue ahead of a run() that passed the check.
             with self._stream_cond:
                 self._wait_for_stream_locked(caller_id, thread_id)
-                if claim_stream:
+                if claim_token is not None:
                     self._stream_owner = caller_id
+                    self._stream_token = claim_token
                 if caller_id != thread_id:
-                    future = executor.submit(fn)
+                    future = executor.submit(tracked)
         if future is None:
-            return fn()
+            return tracked()
 
         try:
             return future.result()
@@ -260,7 +303,7 @@ class _DuckDBRunner:
         return self._submit(fn, allow_during_stream=allow_during_stream)
 
     def open_stream(self, fn: Any) -> Any:
-        caller_id = threading.get_ident()
+        token = object()
         aborted = False
         opened_reader: Any = None
         state_lock = threading.Lock()
@@ -279,19 +322,21 @@ class _DuckDBRunner:
             return reader
 
         try:
-            return self._submit(open_on_engine, claim_stream=True)
+            return self._submit(open_on_engine, claim_token=token)
         except BaseException:
             with state_lock:
                 aborted = True
                 reader_to_close = opened_reader
             if reader_to_close is not None:
                 with self._stream_cond:
-                    self._stream_owner = _STREAM_CLOSING
+                    if self._stream_token is token:
+                        self._stream_owner = _STREAM_CLOSING
                 self.close_stream(reader_to_close.close, wait=False)
             else:
                 with self._stream_cond:
-                    if self._stream_owner == caller_id:
+                    if self._stream_token is token:
                         self._stream_owner = None
+                        self._stream_token = None
                         self._stream_cond.notify_all()
             raise
 
@@ -302,6 +347,7 @@ class _DuckDBRunner:
             finally:
                 with self._stream_cond:
                     self._stream_owner = None
+                    self._stream_token = None
                     self._stream_cond.notify_all()
 
         executor, thread_id = self._executor, self._thread_id
@@ -352,6 +398,16 @@ class DuckDBHandle:
     def __init__(self, rel: Any) -> None:
         self._rel = rel
         self._schema: pa.Schema | None = None
+        self._nested_lock = threading.Lock()
+
+    def _run(self, fn: Any) -> Any:
+        def locked() -> Any:
+            with self._nested_lock:
+                return fn()
+
+        if getattr(_scan_state, "depth", 0) > 0 and _duckdb_runner.is_busy:
+            return _duckdb_runner.run_nested(locked)
+        return _duckdb_runner.run(locked)
 
     @staticmethod
     def _to_arrow_table(rel: Any) -> pa.Table:
@@ -369,7 +425,7 @@ class DuckDBHandle:
         if self._schema is None:
             self._schema = cast(
                 pa.Schema,
-                _duckdb_runner.run(
+                self._run(
                     lambda: self._to_arrow_table(self._rel.limit(0)).schema
                 ),
             )
@@ -378,7 +434,7 @@ class DuckDBHandle:
     def distinct(self, column: str) -> np.ndarray:
         import duckdb
 
-        table = _duckdb_runner.run(
+        table = self._run(
             lambda: self._to_arrow_table(
                 self._rel.project(duckdb.ColumnExpression(column)).distinct()
             )
@@ -412,7 +468,7 @@ class DuckDBHandle:
             with self._to_arrow_reader(rel) as reader:
                 return list(reader)
 
-        return cast(list[pa.RecordBatch], _duckdb_runner.run(run))
+        return cast(list[pa.RecordBatch], self._run(run))
 
     def stream(self, columns: list[str]) -> Iterator[pa.RecordBatch]:
         """Execute once, yielding Arrow batches as DuckDB produces them.
@@ -450,7 +506,7 @@ class DuckDBHandle:
                     for batch in reader:
                         writer.write_batch(batch)
 
-        _duckdb_runner.run(run)
+        self._run(run)
 
 
 def _nanosecond(dtype: Any) -> str | None:

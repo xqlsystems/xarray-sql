@@ -477,6 +477,10 @@ def test_duckdb_stream_rejects_interleaved_call(source, registered):
     gen = handle.stream(["time", "lat", "t2m"])
     first = next(gen)
     assert first.num_rows > 0
+    # A rejected nested stream() must not release the active stream's ownership.
+    nested = handle.stream(["time", "lat", "t2m"])
+    with pytest.raises(RuntimeError, match=r"stream\(\) is active"):
+        next(nested)
     with pytest.raises(RuntimeError, match=r"stream\(\) is active"):
         handle.fetch({}, ["time", "lat", "t2m"])
     with pytest.raises(RuntimeError, match=r"stream\(\) is active"):
@@ -487,6 +491,41 @@ def test_duckdb_stream_rejects_interleaved_call(source, registered):
         sum(b.num_rows for b in batches)
         == source.sizes["time"] * source.sizes["lat"]
     )
+
+
+@pytest.mark.parametrize("inner_chunks", [None, {"time": 10}])
+def test_duckdb_nested_lazy_dataset_across_connections(source, inner_chunks):
+    # Re-registering a lazy DuckDB-backed Dataset (unchunked or dask-chunked)
+    # from connection A on connection B via XarrayPushdownDataset must not
+    # deadlock on the shared runner when B prefetches source blocks from A.
+    duckdb = pytest.importorskip("duckdb")
+    dask = pytest.importorskip("dask")
+
+    scheduler_before = dask.config.get("scheduler", None)
+    con_a = duckdb.connect()
+    con_b = duckdb.connect()
+    try:
+        con_a.register("src", XarrayPushdownDataset(source, {"time": 10}))
+        con_a.execute("CREATE TABLE native_t AS SELECT * FROM src")
+        ds_a = xql.to_dataset(
+            con_a.sql("SELECT * FROM native_t"),
+            template=source,
+            chunks=inner_chunks,
+            coords="template",
+        )
+        con_b.register(
+            "nested", XarrayPushdownDataset(ds_a, {"time": 10}, prefetch=2)
+        )
+        ds_b = xql.to_dataset(
+            con_b.sql("SELECT * FROM nested"),
+            template=source,
+            chunks={"time": 20},
+        )
+        xr.testing.assert_allclose(ds_b.compute(), source)
+        assert dask.config.get("scheduler", None) == scheduler_before
+    finally:
+        con_b.close()
+        con_a.close()
 
 
 def test_duckdb_chunked_concurrent_with_cursor_to_dataset(source, registered):
