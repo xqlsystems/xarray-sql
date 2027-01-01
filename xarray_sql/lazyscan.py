@@ -76,6 +76,13 @@ def _plain(value: Any) -> Any:
     return value
 
 
+def _split_missing(vals: Any) -> tuple[np.ndarray, bool]:
+    """Partition coordinate filter values into non-missing values and a missing flag."""
+    arr = np.asarray(vals)
+    mask = pd.isna(arr)
+    return arr[~mask], bool(np.any(mask))
+
+
 class LazyResultHandle(Protocol):
     """A re-executable query result (see module docstring)."""
 
@@ -130,7 +137,7 @@ class DataFusionHandle:
     def fetch(
         self, specs: dict[str, DimSpec], columns: list[str]
     ) -> list[pa.RecordBatch]:
-        from datafusion import col, literal
+        from datafusion import col, functions, literal
 
         predicate = None
         for dim, (kind, a, b) in specs.items():
@@ -138,12 +145,25 @@ class DataFusionHandle:
             if kind == "range":
                 p = (c >= literal(a)) & (c <= literal(b))
             else:
-                # DataFusion 52.0.0 exposes no clean ``Expr.in_list``
-                # from Python; OR-chained equalities constant-fold
-                # equivalently and stay typed.
-                p = c == literal(a[0])
-                for v in a[1:]:
-                    p = p | (c == literal(v))
+                present, has_missing = _split_missing(a)
+                p = None
+                if len(present) > 0:
+                    # DataFusion 52.0.0 exposes no clean ``Expr.in_list``
+                    # from Python; OR-chained equalities constant-fold
+                    # equivalently and stay typed.
+                    p = c == literal(present[0])
+                    for v in present[1:]:
+                        p = p | (c == literal(v))
+                if has_missing:
+                    # Coordinate discovery collapses Arrow NULL and IEEE 754
+                    # NaN into missing values; match NULL for all types and
+                    # NaN for floating-point columns.
+                    miss = c.is_null()
+                    if pa.types.is_floating(self.schema().field(dim).type):
+                        miss = miss | functions.isnan(c)
+                    p = miss if p is None else p | miss
+                if p is None:
+                    p = literal(False)
             predicate = p if predicate is None else predicate & p
         out = self._df if predicate is None else self._df.filter(predicate)
         out = out.select(*(col(f'"{n}"') for n in columns))
@@ -265,7 +285,19 @@ class DuckDBHandle:
                     c <= duckdb.ConstantExpression(_plain(b))
                 )
             else:
-                p = c.isin(*(duckdb.ConstantExpression(_plain(v)) for v in a))
+                present, has_missing = _split_missing(a)
+                p = None
+                if len(present) > 0:
+                    p = c.isin(
+                        *(duckdb.ConstantExpression(_plain(v)) for v in present)
+                    )
+                if has_missing:
+                    miss = c.isnull()
+                    if pa.types.is_floating(self.schema().field(dim).type):
+                        miss = miss | duckdb.FunctionExpression("isnan", c)
+                    p = miss if p is None else p | miss
+                if p is None:
+                    p = duckdb.ConstantExpression(False)
             predicate = p if predicate is None else predicate & p
         rel = self._rel if predicate is None else self._rel.filter(predicate)
         rel = rel.project(*(duckdb.ColumnExpression(n) for n in columns))
@@ -389,22 +421,35 @@ class PolarsHandle:
                         _polars_value(a, dtype), _polars_value(b, dtype)
                     )
                 )
-            elif getattr(a, "dtype", None) is not None and a.dtype.kind == "f":
-                # Upstream Polars translates float ``is_in`` literals
-                # imprecisely (silently matching nothing); degenerate
-                # ranges compare exactly. Reproduced on polars 1.42.
-                # ``any_horizontal`` keeps the disjunction flat — a
-                # left-deep OR chain plans quadratically in the number
-                # of values.
-                exprs.append(
-                    pl.any_horizontal(
-                        [pl.col(dim).is_between(*(_plain(v),) * 2) for v in a]
-                    )
-                )
-            elif _nanosecond(dtype):
-                exprs.append(pl.col(dim).is_in(_polars_times(a, dtype)))
             else:
-                exprs.append(pl.col(dim).is_in([_plain(v) for v in a]))
+                present, has_missing = _split_missing(a)
+                p = None
+                if len(present) > 0:
+                    if present.dtype.kind == "f":
+                        # Upstream Polars translates float ``is_in`` literals
+                        # imprecisely (silently matching nothing); degenerate
+                        # ranges compare exactly. Reproduced on polars 1.42.
+                        # ``any_horizontal`` keeps the disjunction flat — a
+                        # left-deep OR chain plans quadratically in the number
+                        # of values.
+                        p = pl.any_horizontal(
+                            [
+                                pl.col(dim).is_between(*(_plain(v),) * 2)
+                                for v in present
+                            ]
+                        )
+                    elif _nanosecond(dtype):
+                        p = pl.col(dim).is_in(_polars_times(present, dtype))
+                    else:
+                        p = pl.col(dim).is_in([_plain(v) for v in present])
+                if has_missing:
+                    miss = pl.col(dim).is_null()
+                    if dtype is not None and dtype.is_float():
+                        miss = miss | pl.col(dim).is_nan()
+                    p = miss if p is None else p | miss
+                if p is None:
+                    p = pl.lit(False)
+                exprs.append(p)
         lf = self._lf.filter(*exprs) if exprs else self._lf
         out = _collect_streaming(lf.select([pl.col(n) for n in columns]))
         return cast(list[pa.RecordBatch], out.to_arrow().to_batches())
