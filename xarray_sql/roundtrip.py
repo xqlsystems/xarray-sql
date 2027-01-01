@@ -50,21 +50,26 @@ def _guarded(batches: Any, max_bytes: int | None) -> list[pa.RecordBatch]:
     size instead of exhausting memory, before the (larger) dense
     reconstruction is even attempted.
     """
-    if max_bytes is None:
-        return list(batches)
-    out: list[pa.RecordBatch] = []
-    total = 0
-    for batch in batches:
-        total += batch.nbytes
-        if total > max_bytes:
-            raise ValueError(
-                f"result exceeded max_result_bytes={max_bytes:,} while "
-                f"materializing (>= {total:,} bytes after "
-                f"{sum(b.num_rows for b in out) + batch.num_rows:,} rows). "
-                "Aggregate further, or reconstruct lazily with chunks=."
-            )
-        out.append(batch)
-    return out
+    try:
+        if max_bytes is None:
+            return list(batches)
+        out: list[pa.RecordBatch] = []
+        total = 0
+        for batch in batches:
+            total += batch.nbytes
+            if total > max_bytes:
+                raise ValueError(
+                    f"result exceeded max_result_bytes={max_bytes:,} while "
+                    f"materializing (>= {total:,} bytes after "
+                    f"{sum(b.num_rows for b in out) + batch.num_rows:,} rows). "
+                    "Aggregate further, or reconstruct lazily with chunks=."
+                )
+            out.append(batch)
+        return out
+    finally:
+        close = getattr(batches, "close", None)
+        if close is not None:
+            close()
 
 
 def _open_stream(result: Any) -> tuple[pa.Schema, Any] | None:
