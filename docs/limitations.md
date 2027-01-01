@@ -32,8 +32,10 @@ Pick your engine:
       one dedicated thread, so a chunked round-trip (`chunks=`) never
       touches the connection from dask's worker threads.
     - *What to do:* don't run your own queries on the same connection
-      from another thread while a chunked Dataset is computing; give
-      that thread its own connection with `con.cursor()`.
+      from another thread while a chunked Dataset is computing, and when
+      evaluating multiple chunked Datasets in one dask graph give each
+      relation its own connection with `con.cursor()` (each handle owns
+      one dedicated thread).
 
     **Derived relations break under concurrent materialization.**
 

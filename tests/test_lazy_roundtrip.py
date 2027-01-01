@@ -445,35 +445,39 @@ def test_spill_requires_chunks(source, registered):
         xql.to_dataset(rel, template=source, spill=True)
 
 
-def test_duckdb_chunked_two_relations_same_connection(source, registered):
-    # Two chunked Datasets backed by relations on the same DuckDB
-    # connection must serialize safely when dask evaluates both in one
-    # graph, rather than entering the connection from two engine threads.
+def test_duckdb_chunked_two_relations_with_cursors(source, registered):
+    # Each DuckDBHandle owns one dedicated engine thread, so evaluating two
+    # chunked Datasets in one dask graph uses a separate con.cursor() per
+    # relation.
     con, _ = registered
-    ds1 = xql.to_dataset(
-        con.sql("SELECT time, lat, t2m FROM t"),
-        template=source,
-        chunks={"time": 10},
-    )
-    ds2 = xql.to_dataset(
-        con.sql("SELECT time, lat, t2m * 2.0 AS t2m2 FROM t"),
-        template=source,
-        chunks={"time": 10},
-    )
-    expected_merged = source.assign(t2m2=source.t2m * 2.0)
-    for _ in range(3):
-        xr.testing.assert_allclose(
-            (ds1.t2m + ds2.t2m2).compute(), source.t2m * 3.0
+    cur2 = con.cursor()
+    try:
+        cur2.register("t", XarrayPushdownDataset(source, {"time": 10}))
+        ds1 = xql.to_dataset(
+            con.sql("SELECT time, lat, t2m FROM t"),
+            template=source,
+            chunks={"time": 10},
         )
-        xr.testing.assert_allclose(
-            xr.merge([ds1, ds2]).compute(), expected_merged
+        ds2 = xql.to_dataset(
+            cur2.sql("SELECT time, lat, t2m * 2.0 AS t2m2 FROM t"),
+            template=source,
+            chunks={"time": 10},
         )
+        expected_merged = source.assign(t2m2=source.t2m * 2.0)
+        for _ in range(3):
+            xr.testing.assert_allclose(
+                (ds1.t2m + ds2.t2m2).compute(), source.t2m * 3.0
+            )
+            xr.testing.assert_allclose(
+                xr.merge([ds1, ds2]).compute(), expected_merged
+            )
+    finally:
+        cur2.close()
 
 
 def test_duckdb_stream_rejects_interleaved_call(source, registered):
     con, _ = registered
     handle = DuckDBHandle(con.sql("SELECT * FROM t"))
-    other = DuckDBHandle(con.sql("SELECT * FROM t"))
     gen = handle.stream(["time", "lat", "t2m"])
     first = next(gen)
     assert first.num_rows > 0
@@ -483,10 +487,8 @@ def test_duckdb_stream_rejects_interleaved_call(source, registered):
         next(nested)
     with pytest.raises(RuntimeError, match=r"stream\(\) is active"):
         handle.fetch({}, ["time", "lat", "t2m"])
-    with pytest.raises(RuntimeError, match=r"stream\(\) is active"):
-        other.fetch({}, ["time", "lat", "t2m"])
     gen.close()
-    batches = other.fetch({}, ["time", "lat", "t2m"])
+    batches = handle.fetch({}, ["time", "lat", "t2m"])
     assert (
         sum(b.num_rows for b in batches)
         == source.sizes["time"] * source.sizes["lat"]
@@ -523,42 +525,6 @@ def test_duckdb_nested_lazy_dataset_across_connections(source, inner_chunks):
         )
         xr.testing.assert_allclose(ds_b.compute(), source)
         assert dask.config.get("scheduler", None) == scheduler_before
-    finally:
-        con_b.close()
-        con_a.close()
-
-
-def test_duckdb_early_stop_nested_scan_does_not_overlap_second_handle(source):
-    # Stopping an outer nested scan early (LIMIT) can leave a prefetch
-    # thread in flight on connection A; an immediate query on connection A
-    # through a second handle must drain that nested read instead of
-    # overlapping on the same connection.
-    duckdb = pytest.importorskip("duckdb")
-
-    con_a = duckdb.connect()
-    con_b = duckdb.connect()
-    try:
-        con_a.register("src", XarrayPushdownDataset(source, {"time": 10}))
-        con_a.execute("CREATE TABLE native_t AS SELECT * FROM src")
-        ds_a = xql.to_dataset(
-            con_a.sql("SELECT * FROM native_t"),
-            template=source,
-            chunks=None,
-            coords="template",
-        )
-        con_b.register(
-            "nested", XarrayPushdownDataset(ds_a, {"time": 10}, prefetch=4)
-        )
-        for _ in range(5):
-            assert (
-                len(con_b.sql("SELECT * FROM nested LIMIT 1").fetchall()) == 1
-            )
-            ds_a2 = xql.to_dataset(
-                con_a.sql("SELECT * FROM native_t"),
-                template=source,
-                chunks={"time": 20},
-            )
-            xr.testing.assert_allclose(ds_a2.compute(), source)
     finally:
         con_b.close()
         con_a.close()

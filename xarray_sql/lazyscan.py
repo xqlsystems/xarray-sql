@@ -28,9 +28,8 @@ output chunk's access reads only the source chunks it maps onto.
 
 from __future__ import annotations
 
-import contextlib
-import os
 import threading
+import weakref
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Literal, Protocol, cast
@@ -156,229 +155,6 @@ class DataFusionHandle:
                 writer.write_batch(batch.to_pyarrow())
 
 
-_STREAM_CLOSING = -1
-_scan_state = threading.local()
-
-
-@contextlib.contextmanager
-def _duckdb_source_scan() -> Iterator[bool]:
-    """Mark the current thread as loading a source block for an outer scan.
-
-    Yields ``True`` when the shared DuckDB runner is busy (an outer DuckDB
-    query or stream is active), so callers can evaluate nested Dask blocks
-    synchronously on this thread without mutating global Dask config, and
-    nested ``DuckDBHandle`` calls run on the nested lock instead of queuing
-    behind the outer query and deadlocking.
-    """
-    prev = getattr(_scan_state, "nested", False)
-    nested = prev or _duckdb_runner.is_busy
-    _scan_state.nested = nested
-    try:
-        yield nested
-    finally:
-        _scan_state.nested = prev
-
-
-class _DuckDBRunner:
-    """Process-wide single-worker executor shared by all DuckDB handles.
-
-    DuckDB's concurrency boundary is the connection rather than the
-    individual relation, and ``DuckDBPyRelation`` does not expose its
-    parent connection to Python. Routing all DuckDB handles through one
-    shared engine thread ensures concurrent dask tasks across multiple
-    handles backed by the same connection never enter it simultaneously.
-    """
-
-    _lock: threading.Lock
-    _nested_lock: threading.Lock
-    _stream_cond: threading.Condition
-    _executor: ThreadPoolExecutor | None
-    _thread_id: int | None
-    _stream_owner: int | None
-    _stream_token: object | None
-    _active_tasks: int
-
-    def __init__(self) -> None:
-        self.reset_after_fork()
-
-    def reset_after_fork(self) -> None:
-        self._lock = threading.Lock()
-        self._nested_lock = threading.Lock()
-        self._stream_cond = threading.Condition(self._lock)
-        self._executor = None
-        self._thread_id = None
-        self._stream_owner = None
-        self._stream_token = None
-        self._active_tasks = 0
-
-    @property
-    def is_busy(self) -> bool:
-        return self._active_tasks > 0 or self._stream_owner is not None
-
-    def run_nested(self, fn: Any) -> Any:
-        with self._nested_lock:
-            return fn()
-
-    def _ensure_started(self) -> tuple[ThreadPoolExecutor, int]:
-        if self._executor is None:
-            with self._lock:
-                if self._executor is None:
-                    executor = ThreadPoolExecutor(
-                        max_workers=1, thread_name_prefix="xarray-sql-duckdb"
-                    )
-                    try:
-                        thread_id = executor.submit(
-                            threading.get_ident
-                        ).result()
-                    except BaseException:
-                        executor.shutdown(wait=False)
-                        raise
-                    self._thread_id = thread_id
-                    self._executor = executor
-        assert self._thread_id is not None
-        return self._executor, self._thread_id
-
-    def _wait_for_stream_locked(
-        self, caller_id: int, thread_id: int | None
-    ) -> None:
-        while self._stream_owner is not None:
-            if self._stream_owner == caller_id or caller_id == thread_id:
-                raise RuntimeError(
-                    "cannot execute another DuckDB operation while a "
-                    "stream() is active"
-                )
-            self._stream_cond.wait()
-
-    def _submit(
-        self,
-        fn: Any,
-        *,
-        allow_during_stream: bool = False,
-        claim_token: object | None = None,
-    ) -> Any:
-        def tracked() -> Any:
-            if self._active_tasks == 0:
-                # Drain any in-flight nested prefetch from an early-stopped
-                # outer scan before starting a new top-level DuckDB query.
-                with self._nested_lock:
-                    pass
-            self._active_tasks += 1
-            try:
-                return fn()
-            finally:
-                self._active_tasks -= 1
-
-        caller_id = threading.get_ident()
-        if not _CAN_START_THREADS:
-            # Single-threaded interpreters (Pyodide) have no other
-            # threads to deadlock against; run engine calls inline.
-            if not allow_during_stream:
-                with self._stream_cond:
-                    self._wait_for_stream_locked(caller_id, None)
-                    if claim_token is not None:
-                        self._stream_owner = caller_id
-                        self._stream_token = claim_token
-            return tracked()
-
-        executor, thread_id = self._ensure_started()
-        future: Any = None
-        if allow_during_stream:
-            if caller_id != thread_id:
-                future = executor.submit(tracked)
-        else:
-            # Hold _stream_cond across the ownership check/claim AND
-            # FIFO submission so another thread's open_stream() cannot
-            # enqueue ahead of a run() that passed the check.
-            with self._stream_cond:
-                self._wait_for_stream_locked(caller_id, thread_id)
-                if claim_token is not None:
-                    self._stream_owner = caller_id
-                    self._stream_token = claim_token
-                if caller_id != thread_id:
-                    future = executor.submit(tracked)
-        if future is None:
-            return tracked()
-
-        try:
-            return future.result()
-        except BaseException:
-            future.cancel()
-            raise
-
-    def run(self, fn: Any, *, allow_during_stream: bool = False) -> Any:
-        return self._submit(fn, allow_during_stream=allow_during_stream)
-
-    def open_stream(self, fn: Any) -> Any:
-        token = object()
-        aborted = False
-        opened_reader: Any = None
-        state_lock = threading.Lock()
-
-        def open_on_engine() -> Any:
-            nonlocal opened_reader
-            with state_lock:
-                if aborted:
-                    return None
-            reader = fn()
-            with state_lock:
-                if aborted:
-                    reader.close()
-                    return None
-                opened_reader = reader
-            return reader
-
-        try:
-            return self._submit(open_on_engine, claim_token=token)
-        except BaseException:
-            with state_lock:
-                aborted = True
-                reader_to_close = opened_reader
-            if reader_to_close is not None:
-                with self._stream_cond:
-                    if self._stream_token is token:
-                        self._stream_owner = _STREAM_CLOSING
-                self.close_stream(reader_to_close.close, wait=False)
-            else:
-                with self._stream_cond:
-                    if self._stream_token is token:
-                        self._stream_owner = None
-                        self._stream_token = None
-                        self._stream_cond.notify_all()
-            raise
-
-    def close_stream(self, close_fn: Any, *, wait: bool = True) -> None:
-        def close_on_engine() -> None:
-            try:
-                close_fn()
-            finally:
-                with self._stream_cond:
-                    self._stream_owner = None
-                    self._stream_token = None
-                    self._stream_cond.notify_all()
-
-        executor, thread_id = self._executor, self._thread_id
-        if (
-            not _CAN_START_THREADS
-            or executor is None
-            or threading.get_ident() == thread_id
-        ):
-            close_on_engine()
-            return
-        try:
-            future = executor.submit(close_on_engine)
-        except RuntimeError:
-            # Executor already shut down at interpreter exit.
-            close_on_engine()
-            return
-        if wait:
-            future.result()
-
-
-_duckdb_runner = _DuckDBRunner()
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_duckdb_runner.reset_after_fork)
-
-
 class DuckDBHandle:
     """Handle over a ``duckdb.DuckDBPyRelation``.
 
@@ -389,31 +165,56 @@ class DuckDBHandle:
     module docstring requires of every handle. Predicates are built
     with DuckDB's typed expression API, never rendered SQL text.
 
-    Every engine call runs on one shared module-level engine thread,
+    Every engine call runs on one dedicated thread owned by the handle,
     including building derived relations: ``filter`` and ``project``
     bind against the connection and take its lock. A query over a table
     registered through xarray-sql re-enters Python from DuckDB's
     execution threads (the Arrow scan callback) and needs the GIL, so a
     consumer thread (dask computing output chunks) that touched the
     connection while holding the GIL would deadlock against a running
-    scan, and two handles sharing a connection would collide on it. With
-    every call on one thread, no other thread enters the engine, and
-    consumer threads only wait on a GIL-releasing future.
+    scan. With every call on one thread, no other thread enters the
+    engine, and consumer threads only wait on a GIL-releasing future.
     """
 
     def __init__(self, rel: Any) -> None:
         self._rel = rel
         self._schema: pa.Schema | None = None
-        self._nested_lock = threading.Lock()
+        self._streaming = False
+        self._runner: ThreadPoolExecutor | None = None
+        self._thread_id: int | None = None
+        if not _CAN_START_THREADS:
+            # Single-threaded interpreters (Pyodide) have no other
+            # threads to deadlock against; run engine calls inline.
+            return
+        runner = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="xarray-sql-duckdb"
+        )
+        try:
+            self._thread_id = runner.submit(threading.get_ident).result()
+        except BaseException:
+            runner.shutdown(wait=False)
+            raise
+        self._runner = runner
+        # Stop the dedicated engine thread when the handle dies; it
+        # would otherwise linger for the life of the process, one per
+        # discarded handle. The callback is bound to the executor, not
+        # the handle, so the finalizer holds no reference back to self.
+        weakref.finalize(self, runner.shutdown, wait=False, cancel_futures=True)
 
-    def _run(self, fn: Any) -> Any:
-        def locked() -> Any:
-            with self._nested_lock:
-                return fn()
-
-        if getattr(_scan_state, "nested", False):
-            return _duckdb_runner.run_nested(locked)
-        return _duckdb_runner.run(locked)
+    def _run(self, fn: Any, *, allow_during_stream: bool = False) -> Any:
+        if self._streaming and not allow_during_stream:
+            raise RuntimeError(
+                "cannot execute another DuckDB operation on this handle "
+                "while a stream() is active"
+            )
+        if self._runner is None or threading.get_ident() == self._thread_id:
+            return fn()
+        future = self._runner.submit(fn)
+        try:
+            return future.result()
+        except BaseException:
+            future.cancel()
+            raise
 
     @staticmethod
     def _to_arrow_table(rel: Any) -> pa.Table:
@@ -481,29 +282,34 @@ class DuckDBHandle:
 
         The reader is closed on the engine thread, even when the consumer
         stops early, so the query is never torn down from another thread.
-        Callers should exhaust or ``.close()`` the returned iterator
-        (for example with ``contextlib.closing``) because an active
-        stream holds the shared DuckDB runner until closed.
         """
         import duckdb
 
-        reader = _duckdb_runner.open_stream(
+        reader = self._run(
             lambda: self._to_arrow_reader(
                 self._rel.project(
                     *(duckdb.ColumnExpression(n) for n in columns)
                 )
             )
         )
+        self._streaming = True
         try:
             batches = iter(reader)
             while (
-                batch := _duckdb_runner.run(
+                batch := self._run(
                     lambda: next(batches, None), allow_during_stream=True
                 )
             ) is not None:
                 yield batch
         finally:
-            _duckdb_runner.close_stream(reader.close)
+            try:
+                try:
+                    self._run(reader.close, allow_during_stream=True)
+                except RuntimeError:
+                    # Executor already shut down at interpreter exit.
+                    reader.close()
+            finally:
+                self._streaming = False
 
     def spill_parquet(self, path: str) -> None:
         def run() -> None:
