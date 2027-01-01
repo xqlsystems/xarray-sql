@@ -632,3 +632,69 @@ def test_chunked_object_template_matches_numeric_null_coord(engine):
     ).compute()
 
     np.testing.assert_allclose(out["v"].values, [10.0, 20.0, 99.0])
+
+
+@pytest.mark.parametrize(
+    "lat",
+    [
+        pa.array([1.0, 2.0, 3.0, None], type=pa.float64()),
+        pa.array(
+            [1.0, 2.0, 3.0, float("nan")],
+            type=pa.float64(),
+            from_pandas=False,
+        ),
+        pa.array(
+            [1.0, 2.0, None, float("nan")],
+            type=pa.float64(),
+            from_pandas=False,
+        ),
+        pa.array(
+            [
+                np.datetime64("2021-01-01", "ns"),
+                np.datetime64("2021-01-02", "ns"),
+                np.datetime64("2021-01-03", "ns"),
+                None,
+            ],
+            type=pa.timestamp("ns"),
+        ),
+        pa.array(["a", "b", "c", None], type=pa.string()),
+        pa.array([1, 2, 3, None], type=pa.int64()),
+    ],
+    ids=[
+        "float_null",
+        "float_nan",
+        "float_null_and_nan",
+        "datetime_nat",
+        "string_none",
+        "int64_null",
+    ],
+)
+def test_duckdb_lazy_preserves_missing_coordinates(lat):
+    # Exercises DuckDBHandle.fetch() via lazy unchunked to_dataset() for both
+    # mixed finite+missing and all-missing coordinate selections.
+    duckdb = pytest.importorskip("duckdb")
+
+    table = pa.table(
+        {
+            "lat": lat,
+            "v": pa.array([10.0, 20.0, 30.0, 99.0], type=pa.float64()),
+        }
+    )
+    eager = xql.to_dataset(table, dims=["lat"])
+    con = duckdb.connect()
+    try:
+        con.register("t", table)
+        lazy = xql.to_dataset(
+            con.sql("SELECT * FROM t"),
+            template=eager,
+            coords="template",
+            chunks=None,
+        )
+        xr.testing.assert_identical(
+            lazy.isel(lat=[0, -1]).load(), eager.isel(lat=[0, -1])
+        )
+        xr.testing.assert_identical(
+            lazy.isel(lat=[-1]).load(), eager.isel(lat=[-1])
+        )
+    finally:
+        con.close()

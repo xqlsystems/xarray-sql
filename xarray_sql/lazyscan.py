@@ -285,7 +285,19 @@ class DuckDBHandle:
                     c <= duckdb.ConstantExpression(_plain(b))
                 )
             else:
-                p = c.isin(*(duckdb.ConstantExpression(_plain(v)) for v in a))
+                present, has_missing = _split_missing(a)
+                p = None
+                if len(present) > 0:
+                    p = c.isin(
+                        *(duckdb.ConstantExpression(_plain(v)) for v in present)
+                    )
+                if has_missing:
+                    miss = c.isnull()
+                    if pa.types.is_floating(self.schema().field(dim).type):
+                        miss = miss | duckdb.FunctionExpression("isnan", c)
+                    p = miss if p is None else p | miss
+                if p is None:
+                    p = duckdb.ConstantExpression(False)
             predicate = p if predicate is None else predicate & p
         rel = self._rel if predicate is None else self._rel.filter(predicate)
         rel = rel.project(*(duckdb.ColumnExpression(n) for n in columns))
